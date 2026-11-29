@@ -21,14 +21,14 @@ include:
   - path: gateway-alt/compose.guac.yaml
     project_directory: .
   # --- TRACK B: hardened jump host (CA runs air-gapped via ca/compose.ca.yaml) ---
-  # - path: jumphost/compose.jumphost.yaml
-  #   project_directory: .
+  - path: jumphost/compose.jumphost.yaml
+    project_directory: .
   # --- TRACK C (red team box lives on corp_net) ---
-  # - path: attacks/compose.attacker.yaml
-  #   project_directory: .
+  - path: attacks/compose.attacker.yaml
+    project_directory: .
   # --- TRACK C: ELK SIEM + log-shipper on mon_net ---
-  # - path: monitoring/compose.elk.yaml
-  #   project_directory: .
+  - path: monitoring/compose.elk.yaml
+    project_directory: .
 
 # Four internal zones. `internal: true` => Docker adds no NAT and no outside
 # route, so the ONLY path between zones is a multi-homed firewall container.
