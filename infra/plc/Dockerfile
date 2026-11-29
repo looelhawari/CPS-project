@@ -1,19 +1,15 @@
-# infra/plc/Dockerfile (owner: M1) — OpenPLC runtime, built from source so we
-# control the version and can point the examiner at the code.
-FROM debian:12-slim
+# infra/plc/Dockerfile (owner: M1) — the tank PLC: Modbus TCP :502 + web :8080.
+# Runs the exact tank.st control logic via pymodbus (see tank_sim.py for why).
+# tank.st is kept as the documented IEC 61131-3 control program.
+FROM python:3.11-slim
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    git build-essential python3 python3-pip python3-venv \
-    iproute2 sudo sqlite3 ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
+        iproute2 ca-certificates && rm -rf /var/lib/apt/lists/*
+RUN pip install --no-cache-dir pymodbus==3.6.9
 
-# OpenPLC_v3: the Modbus/DNP3 runtime + its Flask web UI on :8080.
-RUN git clone --depth 1 https://github.com/thiagoralves/OpenPLC_v3.git /opt/openplc
-WORKDIR /opt/openplc
-RUN ./install.sh webserver
-
-# Our control program + a first-boot loader that compiles it and enables Modbus.
-COPY tank.st /opt/openplc/webserver/st_files/tank.st
+# tank.st = documented control program (reference); tank_sim.py runs its logic.
+COPY tank.st /opt/plc/tank.st
+COPY tank_sim.py /opt/plc/tank_sim.py
 COPY route-init.sh /opt/route-init.sh
 COPY entrypoint.sh /entrypoint.sh
 RUN chmod +x /opt/route-init.sh /entrypoint.sh

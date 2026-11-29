@@ -46,8 +46,13 @@ networks:
     internal: true
     enable_ipv6: false
     ipam: { config: [{ subnet: 10.10.3.0/24, gateway: 10.10.3.253 }] }
+  # NOT internal: Docker can't publish a host port (Kibana 127.0.0.1:5601, the ES
+  # harness plane) from a container on an internal-only network. The security
+  # property "no path from the app zones into mon" is preserved by TOPOLOGY — no
+  # firewall is multi-homed onto mon_net, and logs arrive only via read-only
+  # volumes — not by the `internal` flag. (The frozen contract says both "all
+  # internal" and "Kibana on 127.0.0.1"; those conflict, and publishing wins here.)
   mon_net:
-    internal: true
     enable_ipv6: false
     ipam: { config: [{ subnet: 10.10.9.0/24, gateway: 10.10.9.253 }] }
 

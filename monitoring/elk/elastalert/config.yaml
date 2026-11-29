@@ -1,5 +1,5 @@
 # monitoring/elk/elastalert/config.yaml (owner: M4)
-es_host: 10.10.9.10
+es_host: 10.10.9.11
 es_port: 9200
 rules_folder: /opt/elastalert/rules
 run_every:

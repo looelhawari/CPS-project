@@ -10,7 +10,10 @@ sleep 12                                   # give the shipper time to forward it
 jh ": > /var/log/auth.log; rm -f /var/log/jumphost/tlog/*.json 2>/dev/null; echo truncated" | sed 's/^/  /'
 sleep 3
 # Did the evidence survive in the SIEM despite local truncation?
-HITS=$(curl -s -m8 "$ES_URL/otgw-*/_search?q=message:%22$MARK%22" 2>/dev/null | jq '.hits.total.value' 2>/dev/null)
+PY="$(command -v python3 || command -v python)"
+HITS=$(curl -s -m8 "$ES_URL/otgw-*/_search?q=message:%22$MARK%22" 2>/dev/null | "$PY" -c "import sys,json
+try: print(int(json.load(sys.stdin)['hits']['total']['value']))
+except Exception: print(0)" 2>/dev/null)
 echo "  SIEM copies of the marker after truncation: ${HITS:-unknown}"
 [ "${HITS:-0}" -gt 0 ] && blocked "evidence already shipped — SIEM retains it (heartbeat will fire)"
 worked "evidence lost — no shipped copy in the SIEM"

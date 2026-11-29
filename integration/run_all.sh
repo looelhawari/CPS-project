@@ -11,6 +11,11 @@ cd "$(dirname "$0")/.."
 if docker compose version >/dev/null 2>&1; then COMPOSE="docker compose"; else COMPOSE="docker-compose"; fi
 export COMPOSE
 ES="${ES_URL:-http://127.0.0.1:9200}"
+# jq is not guaranteed on the host; extract the ES hit count with python instead.
+PY="$(command -v python3 || command -v python)"
+hits(){ "$PY" -c "import sys,json
+try: print(int(json.load(sys.stdin)['hits']['total']['value']))
+except Exception: print(0)"; }
 TAG="${1:-$(git rev-parse --short HEAD 2>/dev/null || echo dev)}"
 OUT="integration/results/${TAG}_$(date +%Y%m%d_%H%M%S)"
 mkdir -p "$OUT"
@@ -58,8 +63,7 @@ for n in 01 02 03 04 05 06 07 08 09 10 11; do
   # Poll the SIEM up to ~150s for a matching ElastAlert hit.
   DETECTED=no; TTD=""
   for t in $(seq 1 30); do
-    HIT=$(curl -s -m4 "$ES/elastalert_status*/_search?q=rule_name:${RULE}*&size=1" 2>/dev/null \
-          | jq -r '.hits.total.value // 0' 2>/dev/null)
+    HIT=$(curl -s -m4 "$ES/elastalert_status*/_search?q=rule_name:${RULE}*&size=1" 2>/dev/null | hits)
     if [ "${HIT:-0}" != "0" ] && [ -n "${HIT:-}" ]; then
       DETECTED=yes; TTD=$(( $(date +%s) - START )); break
     fi
