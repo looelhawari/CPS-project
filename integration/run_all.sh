@@ -33,6 +33,13 @@ fi
 bash scripts/host_fw_setup.sh 2>/dev/null || \
   echo "[WARN] run scripts/host_fw_setup.sh manually — firewalls can't forward without it"
 
+# Re-issue FRESH user certs so cert-based scenarios (3,4,...) test the real control
+# path and not an accidentally-expired certificate. 720m covers a long session.
+echo "[*] re-issuing user certs (fresh 12h window)"
+for u in operator1 engineer1 admin1 vendor1; do
+  $COMPOSE -f ca/compose.ca.yaml run --rm ca /usr/local/bin/enroll_key.sh "$u" 720 >/dev/null 2>&1
+done
+
 # Wait for Elasticsearch to answer.
 for i in $(seq 1 30); do
   curl -s -m3 "$ES/_cluster/health" >/dev/null 2>&1 && break
