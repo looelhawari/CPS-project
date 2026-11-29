@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# integration/view.sh — open the internal web UIs in your browser for the demo.
+# The OT/DMZ zones are NOT published to the host (that is the security model), so
+# this starts small socat relays on an out-of-band "view" bridge that forward:
+#   http://127.0.0.1:1880/ui   -> HMI  (Node-RED tank gauge, OT 10.10.3.10:1880)
+#   http://127.0.0.1:8088/     -> PLC  (tank web page,         OT 10.10.3.20:8080)
+#   http://127.0.0.1:8081/guacamole/ -> Guacamole login (DMZ 10.10.2.20:8080)
+# These relays are the admin plane (out of scope); a corporate user still reaches
+# the HMI only through the authenticated jump host.  `view.sh stop` removes them.
+set -uo pipefail
+export MSYS_NO_PATHCONV=1
+VNET=otgw_view
+mk(){ # name hostport targetnet targetip targetport
+  docker rm -f "$1" >/dev/null 2>&1
+  docker run -d --name "$1" --network "$VNET" -p "127.0.0.1:$2:$2" \
+    alpine/socat tcp-listen:"$2",fork,reuseaddr tcp:"$4":"$5" >/dev/null 2>&1
+  docker network connect "$3" "$1" >/dev/null 2>&1
+}
+
+if [ "${1:-start}" = "stop" ]; then
+  docker rm -f view-hmi view-plc view-guac >/dev/null 2>&1
+  docker network rm "$VNET" >/dev/null 2>&1
+  echo "[view] relays removed"; exit 0
+fi
+
+docker network create "$VNET" >/dev/null 2>&1 || true
+mk view-hmi  1880 ot-gateway_ot_net  10.10.3.10 1880
+mk view-plc  8088 ot-gateway_ot_net  10.10.3.20 8080
+mk view-guac 8081 ot-gateway_dmz_net 10.10.2.20 8080
+sleep 2
+echo "============================================================"
+echo "  Open these in your browser:"
+echo "   HMI  (tank gauge)  ->  http://127.0.0.1:1880/ui"
+echo "   PLC  (tank page)   ->  http://127.0.0.1:8088/"
+echo "   Guacamole (login)  ->  http://127.0.0.1:8081/guacamole/"
+echo "   Kibana (dashboard) ->  http://127.0.0.1:5601   (already published)"
+echo "============================================================"
+echo "  (run 'bash integration/view.sh stop' to remove the relays)"

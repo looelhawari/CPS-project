@@ -28,6 +28,28 @@ Open **Kibana** in a browser so it's ready to show: <http://127.0.0.1:5601> → 
 
 ---
 
+## A2. Web interfaces to SHOW in a browser
+
+The OT/DMZ web UIs are **not** published to your PC (that's the security model — you reach them
+only through the gateway). To display them during the demo, start the out-of-band viewers:
+
+```bash
+bash integration/view.sh          # start viewers   (bash integration/view.sh stop  to remove)
+```
+
+Then open in a browser:
+
+| Interface | URL | What it shows |
+|-----------|-----|---------------|
+| **Kibana** (SIEM dashboard) | <http://127.0.0.1:5601> → Dashboards → "OT Gateway — Security Monitoring" | login failures, firewall drops, JIT, cert-invalid, source health |
+| **HMI** (Node-RED tank) | <http://127.0.0.1:1880/ui> | the live tank gauge + pump/alarm (the OT process) |
+| **PLC** (tank web) | <http://127.0.0.1:8088/> | live tank level %, pump state |
+| **Guacamole** (alt gateway) | <http://127.0.0.1:8081/guacamole/> | the browser gateway login (TOTP enabled) |
+
+Kibana is the headline visual. The HMI gauge is the "this is a real OT process" moment. Say:
+*"These live on the OT/DMZ networks and are not exposed to any PC — I'm viewing them from the
+admin plane; a corporate user reaches the HMI only through the authenticated jump host."*
+
 ## B. The live demo (one command)
 
 ```bash
