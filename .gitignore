@@ -1,0 +1,27 @@
+Zero-Trust Secure Remote Access Gateway for OT — Team Blueprint (1).pdf
+# Real env & secrets — only .env.example and secrets/*.example are committed
+.env
+secrets/*
+!secrets/*.example
+!secrets/README.md
+
+# CA material — issued keys/certs and the grants ledger are runtime state
+ca/store/*
+!ca/store/.gitkeep
+ca/keys/*
+!ca/keys/.gitkeep
+ca/jit/grants.csv
+
+# Runtime logs (shipped via volumes; samples/ holds the committed fixtures)
+logs/**/*.log
+logs/**/*.json
+!logs/**/.gitkeep
+
+# Integration run artifacts
+integration/results/*
+!integration/results/.gitkeep
+
+# Editor / OS
+*.swp
+.DS_Store
+Thumbs.db

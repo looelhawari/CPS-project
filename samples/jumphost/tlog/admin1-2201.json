@@ -1,0 +1,2 @@
+{"ver":"2.3","host":"jumphost","rec":"admin1-2201","user":"admin1","term":"xterm-256color","session":22,"id":1,"pos":0,"timing":"=37","in_txt":"whoami\r","in_bin":[],"out_txt":"admin1\r\n","out_bin":[]}
+{"ver":"2.3","host":"jumphost","rec":"admin1-2201","user":"admin1","term":"xterm-256color","session":22,"id":2,"pos":1200,"timing":"=52","in_txt":"sudo nft list ruleset\r","in_bin":[],"out_txt":"table inet filter { ... }\r\n","out_bin":[]}

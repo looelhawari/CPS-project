@@ -1,0 +1,54 @@
+# ============================================================================
+# Zero-Trust Secure Remote Access Gateway for OT — ROOT assembly (owner: M1)
+#
+# The root file owns the 4 segmented networks and the shared log volumes.
+# Each part is pulled in with `include` (filled per track; see docs/CONTRACT.md).
+# Every service attaches to these networks BY NAME; only fw1/fw2 are multi-homed.
+#
+# STEP 0: include stubs are commented out. Uncomment each as its track goes green:
+#   TRACK A -> infra + attacker(stub target)   TRACK B -> jumphost + ca
+#   TRACK C -> monitoring                       FINAL   -> guacamole + all wired
+# ============================================================================
+name: ot-gateway
+
+include:
+  # --- TRACK A: networks' firewalls, endpoints and OT targets ---
+  # - infra/compose.infra.yaml
+  # --- TRACK B: hardened jump host (CA runs air-gapped via ca/compose.ca.yaml) ---
+  # - jumphost/compose.jumphost.yaml
+  # --- FINAL: browser-based alternative gateway ---
+  # - gateway-alt/compose.guac.yaml
+  # --- TRACK C (red team box lives on corp_net) ---
+  # - attacks/compose.attacker.yaml
+  # --- TRACK C: ELK SIEM + log-shipper on mon_net ---
+  # - monitoring/compose.elk.yaml
+  []
+
+# Four internal zones. `internal: true` => Docker adds no NAT and no outside
+# route, so the ONLY path between zones is a multi-homed firewall container.
+# Docker owns .253 (host side); firewalls own .1 (the router endpoints point at).
+networks:
+  corp_net:
+    internal: true
+    enable_ipv6: false
+    ipam: { config: [{ subnet: 10.10.1.0/24, gateway: 10.10.1.253 }] }
+  dmz_net:
+    internal: true
+    enable_ipv6: false
+    ipam: { config: [{ subnet: 10.10.2.0/24, gateway: 10.10.2.253 }] }
+  ot_net:
+    internal: true
+    enable_ipv6: false
+    ipam: { config: [{ subnet: 10.10.3.0/24, gateway: 10.10.3.253 }] }
+  mon_net:
+    internal: true
+    enable_ipv6: false
+    ipam: { config: [{ subnet: 10.10.9.0/24, gateway: 10.10.9.253 }] }
+
+# Shared log volumes. Sources write here; the log-shipper mounts them READ-ONLY.
+# There is no network path from the app zones into mon_net — logs leave by volume.
+volumes:
+  log_jumphost: {}
+  log_fw1: {}
+  log_fw2: {}
+  log_guac: {}

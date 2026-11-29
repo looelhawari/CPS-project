@@ -1,0 +1,8 @@
+type=SYSCALL msg=audit(1764391200.101:342): arch=c000003e syscall=59 success=yes exit=0 a0=55e0 a1=55e1 a2=55e2 a3=0 items=2 ppid=2100 pid=2130 auid=1003 uid=0 gid=0 euid=0 comm="nmap" exe="/usr/bin/nmap" key="exec"
+type=EXECVE msg=audit(1764391200.101:342): argc=4 a0="nmap" a1="-p" a2="502" a3="10.10.3.20"
+type=SYSCALL msg=audit(1764391205.210:343): arch=c000003e syscall=59 success=yes exit=0 a0=56f0 a1=56f1 a2=56f2 a3=0 items=2 ppid=2100 pid=2140 auid=1003 uid=0 gid=0 euid=0 comm="apt" exe="/usr/bin/apt" key="exec"
+type=EXECVE msg=audit(1764391205.210:343): argc=3 a0="apt" a1="install" a2="nmap"
+type=SYSCALL msg=audit(1764391210.330:344): arch=c000003e syscall=257 success=yes exit=3 a0=ffffff9c a1=7ffd items=1 ppid=2100 pid=2150 auid=0 uid=0 gid=0 euid=0 comm="ls" exe="/usr/bin/ls" key="sshsock"
+type=PATH msg=audit(1764391210.330:344): item=0 name="/tmp/ssh-XXeYY/agent.1234" inode=5566 dev=00:2a mode=0140600 ouid=1002 ogid=1002 nametype=NORMAL
+type=SYSCALL msg=audit(1764391220.440:345): arch=c000003e syscall=87 success=yes exit=0 a0=5a0 a1=0 items=1 ppid=2100 pid=2160 auid=0 uid=0 gid=0 euid=0 comm="rm" exe="/usr/bin/rm" key="exec"
+type=PATH msg=audit(1764391220.440:345): item=0 name="/var/log/auth.log" inode=7788 dev=00:2a mode=0100644 ouid=0 ogid=0 nametype=NORMAL

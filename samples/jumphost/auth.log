@@ -1,0 +1,20 @@
+Nov 29 05:10:11 jumphost sshd[1234]: Accepted publickey for operator1 from 10.10.1.10 port 51234 ssh2: ED25519-CERT ID operator1-1764391811 (serial 0) CA ED25519 SHA256:abc123cakeyfingerprintplaceholder
+Nov 29 05:10:11 jumphost sshd[1234]: Accepted keyboard-interactive/pam for operator1 from 10.10.1.10 port 51234 ssh2
+Nov 29 05:10:12 jumphost sshd[1234]: pam_unix(sshd:session): session opened for user operator1 by (uid=0)
+Nov 29 05:11:01 jumphost sshd[1240]: Connection closed by authenticating user operator1 10.10.1.66 port 51240 [preauth]
+Nov 29 05:11:02 jumphost sshd[1241]: Connection closed by authenticating user operator1 10.10.1.66 port 51241 [preauth]
+Nov 29 05:11:03 jumphost sshd[1242]: Connection closed by authenticating user operator1 10.10.1.66 port 51242 [preauth]
+Nov 29 05:11:04 jumphost sshd[1243]: Connection closed by authenticating user operator1 10.10.1.66 port 51243 [preauth]
+Nov 29 05:11:05 jumphost sshd[1244]: Connection closed by authenticating user operator1 10.10.1.66 port 51244 [preauth]
+Nov 29 05:11:06 jumphost sshd[1245]: Connection closed by authenticating user operator1 10.10.1.66 port 51245 [preauth]
+Nov 29 05:12:00 jumphost sshd[1250]: error: refused local port forward: originator 127.0.0.1 port 0 to 10.10.3.20 port 502
+Nov 29 05:12:05 jumphost sshd[1251]: error: refused local port forward: originator 127.0.0.1 port 0 to 10.10.3.10 port 502
+Nov 29 05:13:00 jumphost sshd[1260]: Certificate invalid: expired
+Nov 29 05:13:01 jumphost sshd[1260]: error: userauth_pubkey: certificate for vendor1 is not valid: certificate expired [preauth]
+Nov 29 05:14:00 jumphost sshd(pam_google_authenticator)[1270]: Invalid verification code for operator1
+Nov 29 05:14:05 jumphost sshd(pam_google_authenticator)[1271]: Invalid verification code for operator1
+Nov 29 05:14:10 jumphost sshd(pam_google_authenticator)[1272]: Invalid verification code for operator1
+Nov 29 05:14:15 jumphost sshd(pam_google_authenticator)[1273]: Rate limit of 3 login attempts per 30s exceeded for operator1
+Nov 29 05:20:00 jumphost jit: JIT-GRANT user=vendor1 ticket=TICKET42 mins=60 approver=alice exp=1764395600
+Nov 29 05:21:30 jumphost jit: JIT-REVOKE user=vendor1 pid=2201 reason=window_ended
+Nov 29 05:25:00 jumphost jit: JIT-REVOKE user=vendor1 reason=manual
