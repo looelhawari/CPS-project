@@ -16,6 +16,9 @@ pass=0; fail=0
 ok(){ echo "  [PASS] $*"; pass=$((pass+1)); }
 no(){ echo "  [FAIL] $*"; fail=$((fail+1)); }
 cexec(){ $DEV exec -T client sh -c "$1"; }
+# Persistent tunnels must be launched with a DETACHED exec (-d); a backgrounded
+# job inside `exec -T` holds the capture fd and loses output, and dies with the exec.
+cexecd(){ $DEV exec -d client sh -c "$1"; }
 
 echo "== GATE B: identity, cert+TOTP, JIT reaper =="
 
@@ -41,17 +44,16 @@ cexec 'printf "@cert-authority 10.10.2.10,jumphost %s\n" "$(cut -d" " -f1,2 /ca-
 SSHOPTS="-o UserKnownHostsFile=/work/known_hosts -o StrictHostKeyChecking=yes -o ConnectTimeout=10"
 
 echo "-- 2. operator1: valid cert + correct TOTP -> tunnel reaches HMI --"
-# NOTE: sshpass + `ssh -f` is incompatible (ssh forks away from sshpass's pty and
-# the tunnel dies). Background the whole sshpass+ssh with `-N &` instead.
-R=$(cexec "
+# Persistent -L tunnel via a detached exec, then curl through it in a separate exec.
+cexec "pkill -f operator1@ 2>/dev/null; true" >/dev/null 2>&1
+cexecd "
   CODE=\$(oathtool --totp -b JBSWY3DPEHPK3PXP)
-  pkill -f 'operator1@' 2>/dev/null || true; sleep 1
   sshpass -P 'erification code' -p \"\$CODE\" ssh $SSHOPTS -o ExitOnForwardFailure=yes \
     -i /ca-keys/operator1 -o CertificateFile=/ca-keys/operator1-cert.pub \
-    -L 18080:10.10.3.10:1880 -N operator1@10.10.2.10 >/tmp/e1 2>&1 &
-  SP=\$!; sleep 4
-  curl -s -m 5 http://127.0.0.1:18080/ || echo CURLFAIL
-  kill \$SP 2>/dev/null || true")
+    -L 18080:10.10.3.10:1880 -N operator1@10.10.2.10 >/tmp/e1 2>&1"
+sleep 5
+R=$(cexec "curl -s -m 5 http://127.0.0.1:18080/ || echo CURLFAIL")
+cexec "pkill -f operator1@ 2>/dev/null; true" >/dev/null 2>&1
 echo "   tunnel response: $(echo "$R" | tr -d '\r')"
 echo "$R" | grep -q 'DUMMY-HMI-OK' && ok "cert+TOTP login + -L forward reached the HMI" \
   || no "operator1 could not reach HMI through the tunnel"
@@ -84,14 +86,13 @@ $DEV exec -T jumphost sh -c 'grep -iE "Certificate invalid|expired" /var/log/aut
 echo "-- 6. Session reaper kills a tunnel left open past its JIT window --"
 # 1-minute JIT grant for vendor1, open a -N tunnel, wait past the window.
 $CA run --rm ca /usr/local/bin/sign_access.sh vendor1 TGATE 1 tester >/dev/null 2>&1
-cexec "
+cexec "pkill -f vendor1@ 2>/dev/null; true" >/dev/null 2>&1
+cexecd "
   CODE=\$(oathtool --totp -b MFRGGZDFMZTWQ2LK)
-  pkill -f 'vendor1@' 2>/dev/null || true; sleep 1
-  nohup sshpass -P 'erification code' -p \"\$CODE\" ssh $SSHOPTS -o ExitOnForwardFailure=yes \
+  sshpass -P 'erification code' -p \"\$CODE\" ssh $SSHOPTS -o ExitOnForwardFailure=yes \
     -i /ca-keys/vendor1 -o CertificateFile=/ca-keys/vendor1-cert.pub \
-    -L 18090:10.10.3.20:8080 -N vendor1@10.10.2.10 >/tmp/ev 2>&1 &
-  sleep 4; echo opened" >/dev/null 2>&1
-sleep 3
+    -L 18090:10.10.3.20:8080 -N vendor1@10.10.2.10 >/tmp/ev 2>&1"
+sleep 5
 live_before=$($DEV exec -T jumphost sh -c 'pgrep -u vendor1 sshd | wc -l' 2>/dev/null | tr -d '[:space:]')
 echo "   vendor1 sshd sessions right after login: ${live_before:-0}"
 echo "   waiting ~95s for window expiry + reaper..."

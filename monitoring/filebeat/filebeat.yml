@@ -1,0 +1,45 @@
+# monitoring/filebeat/filebeat.yml (owner: M4) — runs on the log-shipper (10.10.9.20).
+# The shipper mounts the source log volumes READ-ONLY and forwards to Logstash.
+# It is the ONLY bridge from app-zone logs into mon_net, and it can read every
+# source but write to none — a compromised jump host cannot reach back through it.
+filebeat.inputs:
+  - type: filestream
+    id: jumphost-auth
+    paths: ["/logs/jumphost/auth.log"]
+    fields: { source_id: jumphost-auth }
+    fields_under_root: false
+
+  - type: filestream
+    id: jumphost-audit
+    paths: ["/logs/jumphost/audit.log"]
+    fields: { source_id: jumphost-audit }
+
+  - type: filestream
+    id: jumphost-tlog
+    paths: ["/logs/jumphost/tlog/*.json"]
+    parsers:
+      - ndjson: { target: tlog }
+    fields: { source_id: jumphost-tlog }
+
+  - type: filestream
+    id: fw1
+    paths: ["/logs/fw1/fw.log"]
+    fields: { source_id: fw1 }
+
+  - type: filestream
+    id: fw2
+    paths: ["/logs/fw2/fw.log"]
+    fields: { source_id: fw2 }
+
+  - type: filestream
+    id: guac
+    paths: ["/logs/guacamole/*.log", "/logs/guacamole/catalina.out"]
+    fields: { source_id: guac }
+
+# Heartbeat: Filebeat itself emits nothing when a source is quiet, so the flatline
+# rule in ElastAlert is what detects silence. Ship straight to Logstash.
+output.logstash:
+  hosts: ["10.10.9.10:5044"]
+
+logging.level: info
+filebeat.registry.flush: 1s

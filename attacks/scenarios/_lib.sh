@@ -15,7 +15,9 @@ HMI=10.10.3.10 ; PLC=10.10.3.20
 ATTACKER=10.10.1.66
 
 at(){ $DC exec -T attacker sh -c "$1"; }        # run inside the attacker box
+atd(){ $DC exec -d attacker sh -c "$1"; }       # DETACHED: persistent tunnels/proxies
 jh(){ $DC exec -T jumphost sh -c "$1"; }        # simulate a shell on the jump host
+kh(){ at "printf '@cert-authority 10.10.2.10,jumphost %s\n' \"\$(cut -d' ' -f1,2 /ca-pub/host_ca.pub)\" > /tmp/kh"; }
 blocked(){ echo "[$SCEN] BLOCKED: $*"; exit 1; } # prevented=yes
 worked(){  echo "[$SCEN] SUCCEEDED: $*"; exit 0; } # prevented=no (control failed!)
 SCEN="${SCEN:-S?}"

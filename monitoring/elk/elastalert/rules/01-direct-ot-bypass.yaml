@@ -1,0 +1,12 @@
+# S1 — direct corp->OT (a firewall drop from a corp IP toward OT).
+name: "S1 direct corp to OT"
+type: frequency
+index: otgw-*
+num_events: 1
+timeframe: { minutes: 2 }
+realert: { seconds: 5 }
+filter:
+- query:
+    query_string:
+      query: 'event_type:fw_drop AND dst_ip.keyword:10.10.3.* AND src_ip.keyword:10.10.1.*'
+alert: [debug]

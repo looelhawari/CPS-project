@@ -1,0 +1,13 @@
+# S10 — repeated failed Guacamole web logins from one IP.
+name: "S10 guacamole brute force"
+type: frequency
+index: otgw-*
+num_events: 5
+timeframe: { seconds: 120 }
+query_key: src_ip.keyword
+realert: { seconds: 5 }
+filter:
+- query:
+    query_string:
+      query: 'event_type:guac_auth_fail'
+alert: [debug]

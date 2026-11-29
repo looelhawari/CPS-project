@@ -1,0 +1,10 @@
+# S5 — access to an /tmp/ssh-* agent socket (auditd -k sshsock / inotify fallback).
+name: "S5 agent socket hunt"
+type: any
+index: otgw-*
+realert: { seconds: 5 }
+filter:
+- query:
+    query_string:
+      query: 'event_type:sshsock OR message:"key=\"sshsock\""'
+alert: [debug]

@@ -1,0 +1,61 @@
+# monitoring/compose.elk.yaml (owner: M4) — SIEM + log-shipper for the root lab.
+# Included by root compose.yaml (project_directory: .). ELK is RAM-hungry; the
+# heap is capped at 1g. Kibana + ES are bound to 127.0.0.1 for the demo/harness
+# (the admin plane) — no app-zone port is published.
+name: ot-gateway
+
+services:
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.14.3
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false          # lab only; stated in the paper
+      - ES_JAVA_OPTS=-Xms1g -Xmx1g
+      - bootstrap.memory_lock=true
+    ulimits: { memlock: { soft: -1, hard: -1 } }
+    ports: ["127.0.0.1:9200:9200"]            # harness/demo plane only
+    networks: { mon_net: { ipv4_address: 10.10.9.10 } }
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s http://localhost:9200/_cluster/health | grep -qE 'green|yellow'"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  logstash:
+    image: docker.elastic.co/logstash/logstash:8.14.3
+    volumes:
+      - ./monitoring/elk/pipeline:/usr/share/logstash/pipeline:ro
+    environment:
+      - LS_JAVA_OPTS=-Xms512m -Xmx512m
+    depends_on: { elasticsearch: { condition: service_healthy } }
+    networks: { mon_net: { ipv4_address: 10.10.9.11 } }
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.14.3
+    ports: ["127.0.0.1:5601:5601"]            # demo plane only
+    environment:
+      - ELASTICSEARCH_HOSTS=http://10.10.9.10:9200
+    depends_on: { elasticsearch: { condition: service_healthy } }
+    networks: { mon_net: { ipv4_address: 10.10.9.12 } }
+
+  elastalert:
+    image: jertel/elastalert2:2.21.0
+    volumes:
+      - ./monitoring/elk/elastalert/config.yaml:/opt/elastalert/config.yaml:ro
+      - ./monitoring/elk/elastalert/rules:/opt/elastalert/rules:ro
+    depends_on: { elasticsearch: { condition: service_healthy } }
+    networks: { mon_net: { ipv4_address: 10.10.9.13 } }
+
+  # The log-shipper: Filebeat reading the source volumes READ-ONLY at 10.10.9.20.
+  log-shipper:
+    image: docker.elastic.co/beats/filebeat:8.14.3
+    user: root
+    command: ["filebeat", "-e", "--strict.perms=false"]
+    volumes:
+      - ./monitoring/filebeat/filebeat.yml:/usr/share/filebeat/filebeat.yml:ro
+      - log_jumphost:/logs/jumphost:ro
+      - log_fw1:/logs/fw1:ro
+      - log_fw2:/logs/fw2:ro
+      - log_guac:/logs/guacamole:ro
+    depends_on: [logstash]
+    networks: { mon_net: { ipv4_address: 10.10.9.20 } }

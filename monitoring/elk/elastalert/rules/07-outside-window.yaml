@@ -1,0 +1,11 @@
+# S7 — vendor login outside an approved JIT window (expired cert; correlate with
+# the absence of an active grants.csv row for now()).
+name: "S7 outside jit window"
+type: any
+index: otgw-*
+realert: { seconds: 5 }
+filter:
+- query:
+    query_string:
+      query: 'event_type:cert_invalid AND (message:"vendor1" OR user.keyword:vendor1)'
+alert: [debug]

@@ -1,0 +1,13 @@
+# S2 — >5 SSH auth failures from one IP in 60s.
+name: "S2 ssh brute force"
+type: frequency
+index: otgw-*
+num_events: 5
+timeframe: { seconds: 60 }
+query_key: src_ip.keyword
+realert: { seconds: 5 }
+filter:
+- query:
+    query_string:
+      query: 'event_type:auth_fail'
+alert: [debug]

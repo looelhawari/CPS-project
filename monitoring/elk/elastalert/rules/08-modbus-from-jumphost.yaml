@@ -1,0 +1,10 @@
+# S8 — Modbus 502 attempt from the jump host (fw2 drop, src=jumphost, dpt=502).
+name: "S8 modbus from jumphost"
+type: any
+index: otgw-*
+realert: { seconds: 5 }
+filter:
+- query:
+    query_string:
+      query: 'event_type:fw_drop AND src_ip.keyword:10.10.2.10 AND dpt:502'
+alert: [debug]

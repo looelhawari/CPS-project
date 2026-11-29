@@ -1,0 +1,10 @@
+# S11 — the reaper fired: a tunnel outlived its JIT grant.
+name: "S11 jit revoke window ended"
+type: any
+index: otgw-*
+realert: { seconds: 5 }
+filter:
+- query:
+    query_string:
+      query: 'event_type:jit_revoke AND reason.keyword:window_ended'
+alert: [debug]

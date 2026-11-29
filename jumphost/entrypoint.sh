@@ -71,7 +71,19 @@ if auditctl -s >/dev/null 2>&1 || service auditd start >/dev/null 2>&1; then
     ( tail -F /var/log/audit/audit.log >> /var/log/jumphost/audit.log 2>/dev/null & )
     echo "[jumphost] auditd started"
 else
-    echo "[jumphost] WARN: auditd/kernel-audit unavailable; execve/sshsock events degraded"
+    echo "[jumphost] WARN: auditd/kernel-audit unavailable (WSL2); starting inotify fallback"
+    # Userspace substitute for `-w /tmp -k sshsock`: emit a contract-shaped audit
+    # line whenever an ssh agent-socket path under /tmp is created/opened/accessed.
+    # This is what detects the agent-socket hunt in scenario 5 when auditd cannot run.
+    (
+      inotifywait -m -r -q -e open -e create -e access --format '%w%f' /tmp 2>/dev/null \
+      | grep --line-buffered -E 'ssh-|agent' \
+      | while read -r p; do
+          printf '%s jumphost audit: type=PATH msg=audit(%s:1): item=0 name="%s" nametype=NORMAL key="sshsock"\n' \
+            "$(date '+%b %e %H:%M:%S')" "$(date +%s)" "$p" >> /var/log/jumphost/audit.log
+        done
+    ) &
+    echo "[jumphost] inotify sshsock watcher started"
 fi
 
 # --- fail2ban (attack #2 network-layer cap) ---
