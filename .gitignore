@@ -1,4 +1,3 @@
-Zero-Trust Secure Remote Access Gateway for OT — Team Blueprint (1).pdf
 # Real env & secrets — only .env.example and secrets/*.example are committed
 .env
 secrets/*
