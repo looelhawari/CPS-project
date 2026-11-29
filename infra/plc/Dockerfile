@@ -3,8 +3,8 @@
 FROM debian:12-slim
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        git build-essential python3 python3-pip python3-venv \
-        iproute2 sudo sqlite3 ca-certificates \
+    git build-essential python3 python3-pip python3-venv \
+    iproute2 sudo sqlite3 ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
 # OpenPLC_v3: the Modbus/DNP3 runtime + its Flask web UI on :8080.
