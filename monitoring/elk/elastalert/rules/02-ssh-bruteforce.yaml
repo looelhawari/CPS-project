@@ -1,5 +1,5 @@
 # S2 — >5 SSH auth failures from one IP in 60s.
-name: "S2 ssh brute force"
+name: "S02 ssh brute force"
 type: frequency
 index: otgw-*
 num_events: 5

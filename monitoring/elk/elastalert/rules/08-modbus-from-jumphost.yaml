@@ -1,5 +1,5 @@
 # S8 — Modbus 502 attempt from the jump host (fw2 drop, src=jumphost, dpt=502).
-name: "S8 modbus from jumphost"
+name: "S08 modbus from jumphost"
 type: any
 index: otgw-*
 realert: { seconds: 5 }

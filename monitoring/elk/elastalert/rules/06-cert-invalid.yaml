@@ -1,5 +1,5 @@
 # S6 — a certificate was rejected (expired / not valid).
-name: "S6 cert invalid"
+name: "S06 cert invalid"
 type: any
 index: otgw-*
 realert: { seconds: 5 }

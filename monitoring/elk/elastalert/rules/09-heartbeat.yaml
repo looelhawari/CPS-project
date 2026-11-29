@@ -1,6 +1,6 @@
 # S9 — a log source went silent (flatline). Catches BOTH log deletion (scenario 9)
 # and a dead shipper. Lab timeframe 2m; production uses 5m (stated in the paper).
-name: "S9 source silent"
+name: "S09 source silent"
 type: flatline
 index: otgw-*
 threshold: 1

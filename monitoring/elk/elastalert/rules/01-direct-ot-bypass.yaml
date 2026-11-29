@@ -1,5 +1,5 @@
 # S1 — direct corp->OT (a firewall drop from a corp IP toward OT).
-name: "S1 direct corp to OT"
+name: "S01 direct corp to OT"
 type: frequency
 index: otgw-*
 num_events: 1

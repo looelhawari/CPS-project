@@ -1,6 +1,6 @@
 # S7 — vendor login outside an approved JIT window (expired cert; correlate with
 # the absence of an active grants.csv row for now()).
-name: "S7 outside jit window"
+name: "S07 outside jit window"
 type: any
 index: otgw-*
 realert: { seconds: 5 }

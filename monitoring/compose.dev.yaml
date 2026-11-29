@@ -1,0 +1,60 @@
+# monitoring/compose.dev.yaml (owner: M4) — SIEM standalone bench.
+# Ingests the committed samples/ fixtures (bind-mounted read-only) so detection
+# can be built and demoed with no other track running.
+#   docker compose -f monitoring/compose.dev.yaml up -d
+#   # Kibana http://127.0.0.1:5601 ; ES http://127.0.0.1:9200
+name: siem-dev
+
+networks:
+  mon_net: { ipam: { config: [{ subnet: 10.10.9.0/24, gateway: 10.10.9.253 }] } }
+
+services:
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.14.3
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - ES_JAVA_OPTS=-Xms1g -Xmx1g
+    ports: ["127.0.0.1:9200:9200"]
+    networks: { mon_net: { ipv4_address: 10.10.9.10 } }
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s http://localhost:9200/_cluster/health | grep -qE 'green|yellow'"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  logstash:
+    image: docker.elastic.co/logstash/logstash:8.14.3
+    volumes: [ ./elk/pipeline:/usr/share/logstash/pipeline:ro ]
+    environment: [ "LS_JAVA_OPTS=-Xms512m -Xmx512m" ]
+    depends_on: { elasticsearch: { condition: service_healthy } }
+    networks: { mon_net: { ipv4_address: 10.10.9.11 } }
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.14.3
+    ports: ["127.0.0.1:5601:5601"]
+    environment: [ "ELASTICSEARCH_HOSTS=http://10.10.9.10:9200" ]
+    depends_on: { elasticsearch: { condition: service_healthy } }
+    networks: { mon_net: { ipv4_address: 10.10.9.12 } }
+
+  elastalert:
+    image: jertel/elastalert2:2.21.0
+    volumes:
+      - ./elk/elastalert/config.yaml:/opt/elastalert/config.yaml:ro
+      - ./elk/elastalert/rules:/opt/elastalert/rules:ro
+    depends_on: { elasticsearch: { condition: service_healthy } }
+    networks: { mon_net: { ipv4_address: 10.10.9.13 } }
+
+  # Replays the committed sample fixtures as if they were live sources.
+  log-shipper:
+    image: docker.elastic.co/beats/filebeat:8.14.3
+    user: root
+    command: ["filebeat", "-e", "--strict.perms=false"]
+    volumes:
+      - ./filebeat/filebeat.yml:/usr/share/filebeat/filebeat.yml:ro
+      - ../samples/jumphost:/logs/jumphost:ro
+      - ../samples/fw1:/logs/fw1:ro
+      - ../samples/fw2:/logs/fw2:ro
+      - ../samples/guacamole:/logs/guacamole:ro
+    depends_on: [logstash]
+    networks: { mon_net: { ipv4_address: 10.10.9.20 } }

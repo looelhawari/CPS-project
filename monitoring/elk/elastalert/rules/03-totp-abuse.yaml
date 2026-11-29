@@ -1,5 +1,5 @@
 # S3 — repeated invalid/replayed TOTP codes (DISALLOW_REUSE / rate limit).
-name: "S3 totp abuse"
+name: "S03 totp abuse"
 type: frequency
 index: otgw-*
 num_events: 2

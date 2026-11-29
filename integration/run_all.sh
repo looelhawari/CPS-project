@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# integration/run_all.sh (owner: M5) — reset the lab (optional), run the 11
+# scenarios against the hardened gateway, score prevention + detection, and emit
+# results.csv (scenario,prevented,detected,ttd_seconds).
+#
+#   RESET=1 bash integration/run_all.sh [tag]     # full clean rebuild first
+#   bash integration/run_all.sh                    # against the running lab
+set -uo pipefail
+export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*'
+cd "$(dirname "$0")/.."
+if docker compose version >/dev/null 2>&1; then COMPOSE="docker compose"; else COMPOSE="docker-compose"; fi
+export COMPOSE
+ES="${ES_URL:-http://127.0.0.1:9200}"
+TAG="${1:-$(git rev-parse --short HEAD 2>/dev/null || echo dev)}"
+OUT="integration/results/${TAG}_$(date +%Y%m%d_%H%M%S)"
+mkdir -p "$OUT"
+echo "[*] results -> $OUT ; ES=$ES ; compose=$COMPOSE"
+
+if [ "${RESET:-0}" = "1" ]; then
+  echo "[*] clean rebuild (down -v && up -d --build)"
+  $COMPOSE down -v
+  $COMPOSE up -d --build
+  echo "[*] settling 75s for OpenPLC/HMI/ELK..."; sleep 75
+fi
+
+# Wait for Elasticsearch to answer.
+for i in $(seq 1 30); do
+  curl -s -m3 "$ES/_cluster/health" >/dev/null 2>&1 && break
+  echo "   waiting for ES ($i)..."; sleep 5
+done
+
+# Clear prior alerts + markers so detection scoring is clean for this run.
+curl -s -XDELETE "$ES/elastalert_status*" >/dev/null 2>&1
+curl -s -XDELETE "$ES/otgw-manual"        >/dev/null 2>&1
+
+echo "scenario,prevented,detected,ttd_seconds" > "$OUT/results.csv"
+
+for n in 01 02 03 04 05 06 07 08 09 10 11; do
+  S="attacks/scenarios/$n"
+  [ -f "$S/attack.sh" ] || continue
+  RULE="S${n}"                                  # rule_name prefix (S01..S11)
+  START=$(date +%s)
+  echo "=============================================================="
+  echo "[*] scenario $n"
+  # Stamp the attack start into the SIEM (for MTTD / audit trail).
+  curl -s -XPOST "$ES/otgw-manual/_doc" -H 'content-type: application/json' \
+    -d "{\"event_type\":\"attack_marker\",\"scenario\":\"$n\",\"@timestamp\":\"$(date -u +%FT%TZ)\"}" >/dev/null 2>&1
+
+  # attack.sh exits NON-ZERO when blocked -> prevented=yes.
+  if COMPOSE="$COMPOSE" bash "$S/attack.sh" >"$OUT/$n.log" 2>&1; then PREVENTED=no; else PREVENTED=yes; fi
+  echo "    prevented=$PREVENTED"
+
+  # Poll the SIEM up to ~150s for a matching ElastAlert hit.
+  DETECTED=no; TTD=""
+  for t in $(seq 1 30); do
+    HIT=$(curl -s -m4 "$ES/elastalert_status*/_search?q=rule_name:${RULE}*&size=1" 2>/dev/null \
+          | jq -r '.hits.total.value // 0' 2>/dev/null)
+    if [ "${HIT:-0}" != "0" ] && [ -n "${HIT:-}" ]; then
+      DETECTED=yes; TTD=$(( $(date +%s) - START )); break
+    fi
+    sleep 5
+  done
+  echo "    detected=$DETECTED ttd=${TTD:-NA}s"
+  echo "$n,$PREVENTED,$DETECTED,$TTD" >> "$OUT/results.csv"
+done
+
+echo "=============================================================="
+echo "[*] results.csv:"; column -s, -t "$OUT/results.csv" 2>/dev/null || cat "$OUT/results.csv"
+PREV=$(grep -c ',yes,' "$OUT/results.csv" || true)
+DET=$(awk -F, 'NR>1 && $3=="yes"' "$OUT/results.csv" | wc -l | tr -d ' ')
+TOT=$(awk 'NR>1' "$OUT/results.csv" | wc -l | tr -d ' ')
+MTTD=$(awk -F, 'NR>1 && $4!="" {s+=$4; c++} END{if(c)printf "%.1f", s/c; else print "NA"}' "$OUT/results.csv")
+echo "[*] prevention: $(awk -F, 'NR>1 && $2=="yes"' "$OUT/results.csv" | wc -l | tr -d ' ')/$TOT ; detection: $DET/$TOT ; MTTD=${MTTD}s"
+cp "$OUT/results.csv" integration/results/latest.csv 2>/dev/null || true
+echo "[*] done -> $OUT/results.csv (also integration/results/latest.csv)"

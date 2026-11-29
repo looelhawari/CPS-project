@@ -1,5 +1,5 @@
 # S4 — sshd refused a local port forward (SOCKS/-D or a non-PermitOpen target).
-name: "S4 forward denied"
+name: "S04 forward denied"
 type: any
 index: otgw-*
 realert: { seconds: 5 }
