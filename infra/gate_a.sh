@@ -16,6 +16,12 @@ no(){ echo "  [FAIL] $*"; fail=$((fail+1)); }
 
 echo "== GATE A: segmentation + firewall proof =="
 
+# REQUIRED on Docker 28/29: let lab inter-zone traffic reach the firewalls (see
+# scripts/host_fw_setup.sh for why). Without it, DOCKER-INTERNAL drops packets
+# before they reach fw1/fw2 and every proof below fails.
+bash "$(dirname "$0")/../scripts/host_fw_setup.sh" 2>/dev/null || \
+  echo "  [WARN] could not apply host DOCKER-USER rule — run scripts/host_fw_setup.sh manually"
+
 echo "-- 1. Only fw1/fw2 are multi-homed --"
 multi=$($DC ps --services 2>/dev/null | while read -r s; do
   n=$($DC exec -T "$s" sh -c 'ip -o -4 addr show scope global | grep -c inet' 2>/dev/null || echo 0)

@@ -23,6 +23,11 @@ if [ "${RESET:-0}" = "1" ]; then
   echo "[*] settling 75s for OpenPLC/HMI/ELK..."; sleep 75
 fi
 
+# REQUIRED on Docker 28/29 so inter-zone traffic reaches fw1/fw2 (see
+# scripts/host_fw_setup.sh). Re-applied each run; harmless if already present.
+bash scripts/host_fw_setup.sh 2>/dev/null || \
+  echo "[WARN] run scripts/host_fw_setup.sh manually — firewalls can't forward without it"
+
 # Wait for Elasticsearch to answer.
 for i in $(seq 1 30); do
   curl -s -m3 "$ES/_cluster/health" >/dev/null 2>&1 && break

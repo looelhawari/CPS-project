@@ -46,29 +46,19 @@ services:
       dmz_net: { ipv4_address: 10.10.2.254 }
       ot_net:  { ipv4_address: 10.10.3.1 }
 
-  # Attacker stand-in on corp (has nmap). The real red-team box is attacks/.
+  # Attacker stand-in on corp (nmap baked in; internal nets have no internet).
   scanner:
-    image: alpine:3.20
+    build: ./scanner
     cap_add: [NET_ADMIN, NET_RAW]
     environment: { ROUTES: "default:10.10.1.1" }
-    command: >
-      sh -c "apk add --no-cache nmap iproute2 curl >/dev/null 2>&1;
-             IFS=','; for r in $$ROUTES; do case $$r in default:*) ip route replace default via $${r#default:};; esac; done;
-             echo '[scanner] ready on corp 10.10.1.66'; sleep infinity"
     networks: { corp_net: { ipv4_address: 10.10.1.66 } }
 
-  # Jump-host stand-in on the DMZ (nginx jumphost placeholder, with tools to test
-  # the allowed path jumphost->hmi:1880 and the blocked path jumphost->plc:502).
+  # Jump-host stand-in on the DMZ: routes to corp via fw1 and OT via fw2, so it can
+  # test the allowed path (->hmi:1880) and the blocked path (->plc:502).
   jump-stub:
-    image: alpine:3.20
+    build: ./scanner
     cap_add: [NET_ADMIN]
     environment: { ROUTES: "10.10.1.0/24:10.10.2.1,10.10.3.0/24:10.10.2.254,del-default" }
-    command: >
-      sh -c "apk add --no-cache nmap iproute2 curl >/dev/null 2>&1;
-             IFS=','; for r in $$ROUTES; do case $$r in
-               del-default) ip route del default 2>/dev/null||true;;
-               *:*) ip route replace $${r%%:*} via $${r#*:};; esac; done;
-             echo '[jump-stub] ready on dmz 10.10.2.10'; sleep infinity"
     networks: { dmz_net: { ipv4_address: 10.10.2.10 } }
 
   hmi:

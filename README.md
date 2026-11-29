@@ -22,8 +22,15 @@ Only `fw1` (corp↔dmz) and `fw2` (dmz↔ot) are multi-homed. nftables default D
 cp .env.example .env
 cp secrets/guacdb_pw.example secrets/guacdb_pw
 docker compose up -d --build
+bash scripts/host_fw_setup.sh      # REQUIRED on Docker 28/29 (see note below)
 bash integration/run_all.sh
 ```
+
+> **Docker 28/29 host step:** `internal: true` makes Docker drop cross-subnet packets
+> before they reach the firewall containers, so `scripts/host_fw_setup.sh` adds one
+> `DOCKER-USER` ACCEPT for `10.10.0.0/16` to let traffic reach fw1/fw2 (which still enforce
+> all policy). It needs a privileged host-net container. See `docs/STATUS.md` → *CRITICAL
+> FINDING*.
 
 ## Build tracks (each has its own standalone bench)
 | Track | Folder(s) | Standalone bench |

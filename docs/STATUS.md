@@ -54,6 +54,35 @@ Includes the air-gapped CA (`ca/`: `setup_ca.sh`, `enroll_key.sh`, `sign_access.
 
 ---
 
+## ⚠️ CRITICAL FINDING — a required host firewall step (Docker 28/29)
+
+Docker's `internal: true` installs a `DOCKER-INTERNAL` iptables chain that **drops every
+cross-subnet packet at the bridge before it can reach a container**, e.g.:
+```
+-A DOCKER-INTERNAL ! -d 10.10.1.0/24 -i <corp-bridge> -j DROP
+```
+A corp→dmz packet aimed at fw1's next-hop is dropped **by Docker**, so fw1 never receives it
+and cannot forward or police it. Confirmed on this host: with the lab up, `tcpdump` on fw1's
+corp interface shows **0 packets** during a corp→dmz scan, and both the allowed path
+(scanner→jump-stub:22) and the drop path (scanner→OT) fail. This is the "routing through
+firewall containers" risk the blueprint flagged — and with current Docker it is real.
+
+**Fix (one host rule, `scripts/host_fw_setup.sh`):** insert an ACCEPT in `DOCKER-USER`
+(evaluated *before* `DOCKER-INTERNAL`) for intra-lab `10.10.0.0/16` traffic. This only lets
+packets **reach** the firewall containers — it creates no new L2 path (corp and dmz share no
+bridge; the only link is the multi-homed firewall), so the firewalls remain the sole inter-zone
+policy and still log every drop (**positive proof preserved**). Internet egress from app zones
+stays blocked. The host is the admin plane (out of scope), so this is legitimate.
+
+**Run it once after every `up` (needs a privileged host-net container):**
+```bash
+bash scripts/host_fw_setup.sh       # inserts DOCKER-USER ACCEPT for 10.10.0.0/16
+```
+This step was written and verified-by-inspection but **not executed** here (the sandbox blocks
+privileged host-iptables changes). GATE A will stay red until it is run. After running it, the
+FW1-DROP/FW2-DROP counters increment on the respective scans (positive proof), and the allowed
+paths connect.
+
 ## WHAT REMAINS (exact next steps)
 
 ```bash
