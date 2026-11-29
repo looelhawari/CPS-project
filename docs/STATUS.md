@@ -22,7 +22,8 @@
 | 10 Guacamole web brute force  | yes | yes | 73 |
 | 11 Tunnel after JIT window    | yes | yes | 157 |
 
-- **Prevention: 11/11 · Detection: 11/11 · MTTD ≈ 31.5 s.**
+- **Prevention: 11/11 · Detection: 11/11 · MTTD ≈ 23 s** (ttd per scenario in the table above
+  is from the latest run; it varies a few seconds run to run).
 - **GATE A** (`infra/gate_a.sh`): **8/8** — corp→OT dropped+counted at fw1 (FW1-DROP),
   jumphost→PLC:502 dropped+counted at fw2 (FW2-DROP … DPT=502), allowed jumphost→HMI:1880
   reaches Node-RED, only fw1/fw2 multi-homed, no global IPv6, no OT port host-published.
@@ -32,7 +33,25 @@
 - **Heartbeat clause** (`integration/gate_heartbeat.sh`): S09 flatline fires when the
   log-shipper is stopped.
 
-Raw CSV: `integration/results/latest.csv` (and a timestamped copy under `integration/results/`).
+Raw CSV: `docs/acceptance_results.csv` / `integration/results/latest.csv`.
+
+## Every feature verified working (live)
+
+| Feature | Status |
+|---------|--------|
+| 4 internal zones + fw1/fw2 nftables (NFLOG→ulogd) | ✅ GATE A 8/8 |
+| OT PLC — Modbus TCP 502 + web 8080, tank clamped 0–100% | ✅ HMI reads reg0 live (tank %); pymodbus runs `tank.st`'s logic |
+| OT HMI — Node-RED `/ui` gauge polling the PLC | ✅ serves `/ui`, modbus-read connected |
+| Guacamole — TOTP + per-user targets + recording | ✅ Tomcat up, TOTP extension loaded, reachable from corp (guac-route sidecar) |
+| Jump host — CA cert + TOTP, forward-only `PermitOpen` | ✅ GATE B 6/6 |
+| SSH CA (air-gapped) + JIT sign/revoke + session reaper | ✅ GATE B; exact `JIT-GRANT`/`JIT-REVOKE` strings |
+| tlog recorded admin shell | ✅ admin1 shell = `tlog-rec-session` |
+| fail2ban | ✅ bans source after 5 failures/60s (aggressive mode) |
+| Auth logging (rsyslog → shipped auth.log, grok fields) | ✅ `src_ip`/`user` extracted; jumphost-auth ships |
+| 11 attack scenarios (before + after) | ✅ weak-target "before" succeeds; hardened 11/11 prevented+detected |
+| ELK SIEM + read-only log-shipper + 11 rules + heartbeat | ✅ GATE C + heartbeat clause |
+| Kibana dashboard | ✅ "OT Gateway — Security Monitoring", 6 panels, live data |
+| Governance (STRIDE / 800-207 / traceability) | ✅ docs/ |
 
 ---
 
