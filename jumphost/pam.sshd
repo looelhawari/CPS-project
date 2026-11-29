@@ -1,0 +1,13 @@
+# jumphost/pam.sshd -> /etc/pam.d/sshd (owner: M2)
+# There is intentionally NO @include common-auth here: no password path at all.
+# PAM is reached only as stage 2 of AuthenticationMethods, and asks ONLY for the
+# TOTP code. No `nullok`, so a user who has not enrolled a token is DENIED, not
+# waved through — every account must have a secret.
+auth     required pam_google_authenticator.so
+
+# Account/session management (no password auth).
+account  required pam_unix.so
+session  required pam_loginuid.so
+session  required pam_env.so
+session  optional pam_motd.so
+session  required pam_limits.so

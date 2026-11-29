@@ -1,0 +1,58 @@
+# jumphost/sshd_config (owner: M2) — CA cert AND TOTP, never a password.
+Port 22
+Protocol 2
+
+# Host identity is itself CA-signed, so clients can trust the jump host via the
+# host CA (one @cert-authority line in known_hosts) instead of TOFU.
+HostKey /etc/ssh/ssh_host_ed25519_key
+HostCertificate /etc/ssh/ssh_host_ed25519_key-cert.pub
+
+# ---- identity: a CA-signed cert AND a TOTP code; never a password ----
+TrustedUserCAKeys /etc/ssh/user_ca.pub
+AuthorizedPrincipalsFile /etc/ssh/principals/%u
+RevokedKeys /etc/ssh/revoked_keys
+# Stage 1 publickey (the cert), THEN stage 2 keyboard-interactive (PAM=TOTP), in
+# order. Fail either and you are out — this is what ANDs the two factors.
+AuthenticationMethods publickey,keyboard-interactive:pam
+PubkeyAuthentication yes
+KbdInteractiveAuthentication yes
+PasswordAuthentication no
+PermitRootLogin no
+PermitEmptyPasswords no
+UsePAM yes
+
+# ---- forwarding locked down to exactly what each user needs ----
+AllowAgentForwarding no          # kills agent-socket hijack (attack #5)
+AllowStreamLocalForwarding no    # no unix-socket forwards
+AllowTcpForwarding local         # only -L local forwards, never -R
+PermitListen none                # cannot open a listening port on the jump host
+PermitTunnel no
+X11Forwarding no
+GatewayPorts no
+
+# ---- hygiene / forensics ----
+LogLevel VERBOSE                 # logs the cert key-ID + fingerprint on every auth
+ClientAliveInterval 60
+ClientAliveCountMax 3
+MaxAuthTries 3
+MaxSessions 2
+Subsystem sftp /usr/lib/openssh/sftp-server
+
+# Forward-only accounts: no shell, no PTY — they exist only to hold a tunnel.
+Match Group fwd-only
+    PermitTTY no
+    ForceCommand /usr/sbin/nologin
+
+# Per-user PermitOpen = the single most important OT control. ssh -D (SOCKS) is
+# refused because dynamic forwarding has no fixed destination to match (attack #4).
+Match User operator1
+    PermitOpen 10.10.3.10:1880
+
+Match User engineer1
+    PermitOpen 10.10.3.10:1880 10.10.3.20:8080
+
+Match User vendor1
+    PermitOpen 10.10.3.20:8080
+
+Match User admin1
+    AllowTcpForwarding no        # admin manages the box, never tunnels to OT

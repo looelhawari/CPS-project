@@ -1,0 +1,22 @@
+# attacks/compose.dev.yaml (owner: M3) — red-team bench: attacker + weak target,
+# standalone (the "before" world). No firewall; the weak target is everything the
+# real jump host is not, so M3 can develop attacks Day 1.
+#   docker compose -f attacks/compose.dev.yaml up -d --build
+#   docker compose -f attacks/compose.dev.yaml exec attacker bash
+name: attacks-dev
+
+networks:
+  devnet: { ipam: { config: [{ subnet: 172.31.9.0/24 }] } }
+
+services:
+  attacker:
+    build: .
+    cap_add: [NET_ADMIN, NET_RAW]
+    environment: { ROUTES: "" }
+    networks: [devnet]
+
+  weak-target:
+    build: ./weak-target
+    networks: [devnet]
+    # dev only; the real lab publishes nothing.
+    ports: ["2222:22"]

@@ -1,0 +1,15 @@
+# jumphost/jail.local (owner: M2)
+# Caps SSH brute force (attack #2) at the network layer: after 5 failures in 60s
+# the source IP is dropped for 15 min — defense in depth on top of passwords-off
+# and cert-required.
+[DEFAULT]
+backend = auto
+banaction = iptables-multiport
+
+[sshd]
+enabled  = true
+port     = 22
+logpath  = /var/log/auth.log
+maxretry = 5
+findtime = 60
+bantime  = 900

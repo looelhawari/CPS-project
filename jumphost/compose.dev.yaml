@@ -1,0 +1,49 @@
+# jumphost/compose.dev.yaml (owner: M2) — TRACK B standalone bench (no firewall).
+# A flat /16 dev net carries the jump host (10.10.2.10), a dummy HMI at the real
+# OT address the PermitOpen expects (10.10.3.10:1880), and a client box. The CA
+# material is produced first by ca/compose.ca.yaml. Driven by jumphost/gate_b.sh.
+name: jumphost-dev
+
+networks:
+  devnet:
+    internal: true
+    enable_ipv6: false
+    ipam: { config: [{ subnet: 10.10.0.0/16, gateway: 10.10.255.254 }] }
+
+volumes:
+  log_jumphost: {}
+
+services:
+  jumphost:
+    build: ./.                 # context = jumphost/ (this folder)
+    cap_add: [NET_ADMIN, AUDIT_CONTROL, AUDIT_WRITE]
+    environment:
+      ROUTES: ""               # flat dev net: no route injection needed
+      TOTP_SEED_OPERATOR1: "JBSWY3DPEHPK3PXP"
+      TOTP_SEED_ENGINEER1: "KRSXG5A7ORSXG5BB"
+      TOTP_SEED_VENDOR1:   "MFRGGZDFMZTWQ2LK"
+      TOTP_SEED_ADMIN1:    "NBSWY3DPEB3W64TM"
+      REAPER_INTERVAL_SECONDS: "20"   # faster reaper so the GATE B test is quick
+    volumes:
+      - log_jumphost:/var/log/jumphost
+      - ../ca/store/pub:/ca-pub:ro
+      - ../ca/store/jit:/etc/jit
+      - ../ca/store/keys:/ca-keys:ro
+    networks: { devnet: { ipv4_address: 10.10.2.10 } }
+
+  # Dummy HMI at the exact OT address operator1's PermitOpen allows (10.10.3.10).
+  dummy-hmi:
+    image: nginx:alpine
+    command: >
+      sh -c "mkdir -p /usr/share/nginx/html; echo 'DUMMY-HMI-OK' > /usr/share/nginx/html/index.html;
+             sed -i 's/listen       80;/listen 1880;/' /etc/nginx/conf.d/default.conf;
+             exec nginx -g 'daemon off;'"
+    networks: { devnet: { ipv4_address: 10.10.3.10 } }
+
+  # Client box used by gate_b.sh to drive cert+TOTP logins and tunnels.
+  client:
+    build: ./testclient
+    volumes:
+      - ../ca/store/keys:/ca-keys:ro
+      - ../ca/store/pub:/ca-pub:ro
+    networks: { devnet: { ipv4_address: 10.10.1.10 } }

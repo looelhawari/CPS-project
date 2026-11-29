@@ -1,0 +1,18 @@
+# attacks/compose.attacker.yaml (owner: M3) — the red-team box for the root lab.
+# Included by root compose.yaml (project_directory: .). One box on corp (10.10.1.66).
+name: ot-gateway
+
+services:
+  attacker:
+    build: ./attacks
+    cap_add: [NET_ADMIN, NET_RAW]
+    environment:
+      ROUTES: "default:10.10.1.1"
+      # Lab seeds so TOTP-aware scenarios can compute codes with oathtool.
+      TOTP_SEED_OPERATOR1: "${TOTP_SEED_OPERATOR1:-JBSWY3DPEHPK3PXP}"
+      TOTP_SEED_VENDOR1:   "${TOTP_SEED_VENDOR1:-MFRGGZDFMZTWQ2LK}"
+    volumes:
+      - ./attacks/scenarios:/opt/attacks/scenarios
+      - ./ca/store/keys:/ca-keys:ro        # issued user keys+certs for cert-based tests
+      - ./ca/store/pub:/ca-pub:ro          # host CA so the attacker can trust the jump host
+    networks: { corp_net: { ipv4_address: 10.10.1.66 } }

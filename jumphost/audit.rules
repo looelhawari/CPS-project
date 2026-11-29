@@ -1,0 +1,23 @@
+# jumphost/audit.rules -> /etc/audit/rules.d/ot.rules (owner: M2)
+# Covers what tlog cannot see: commands run outside the recorded shell, and
+# agent-socket access. The keys are a frozen contract (M4 rules match them).
+
+-D
+-b 8192
+
+# Every program launched -> key "exec" (recon like nmap/nc/apt shows up here).
+-a always,exit -F arch=b64 -S execve -k exec
+-a always,exit -F arch=b32 -S execve -k exec
+
+# Creation/use of /tmp/ssh-* agent sockets -> key "sshsock" (attack #5).
+-w /tmp -p wa -k sshsock
+
+# Tamper-evidence on the two files that gate access.
+-w /etc/ssh/revoked_keys -p wa -k revocation
+-w /etc/jit/grants.csv -p wa -k jit
+
+# Tamper-evidence on the auth log itself (attack #9 truncation/deletion).
+-w /var/log/auth.log -p wa -k logtamper
+
+# Make the config immutable until reboot (last line).
+-e 2

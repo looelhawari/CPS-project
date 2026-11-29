@@ -1,0 +1,23 @@
+# jumphost/compose.jumphost.yaml (owner: M2) — TRACK B service for the root lab.
+# Included by root compose.yaml (project_directory: .). The jump host is the ONLY
+# path from corp into OT and sits on a single interface (dmz_net).
+name: ot-gateway
+
+services:
+  jumphost:
+    build: ./jumphost
+    # NET_ADMIN: set routes; AUDIT_*: let auditd talk to the kernel audit netlink.
+    cap_add: [NET_ADMIN, AUDIT_CONTROL, AUDIT_WRITE]
+    environment:
+      ROUTES: "10.10.1.0/24:10.10.2.1,10.10.3.0/24:10.10.2.254,del-default"
+      TOTP_SEED_OPERATOR1: "${TOTP_SEED_OPERATOR1:-JBSWY3DPEHPK3PXP}"
+      TOTP_SEED_ENGINEER1: "${TOTP_SEED_ENGINEER1:-KRSXG5A7ORSXG5BB}"
+      TOTP_SEED_VENDOR1:   "${TOTP_SEED_VENDOR1:-MFRGGZDFMZTWQ2LK}"
+      TOTP_SEED_ADMIN1:    "${TOTP_SEED_ADMIN1:-NBSWY3DPEB3W64TM}"
+      REAPER_INTERVAL_SECONDS: "${REAPER_INTERVAL_SECONDS:-60}"
+    volumes:
+      - log_jumphost:/var/log/jumphost
+      - ./ca/store/pub:/ca-pub:ro          # CA public material + host cert (no private CA key)
+      - ./ca/store/jit:/etc/jit            # shared grant ledger + grant log
+      - ./ca/store/keys:/ca-keys:ro        # issued certs, for revoke.sh
+    networks: { dmz_net: { ipv4_address: 10.10.2.10 } }

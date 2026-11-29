@@ -1,0 +1,84 @@
+#!/bin/bash
+# jumphost/entrypoint.sh (owner: M2)
+set -u
+
+echo "[jumphost] applying routes (corp via fw1, OT via fw2, no default)"
+. /opt/route-init.sh 2>/dev/null || true
+ip route 2>/dev/null | sed 's/^/[jumphost] route: /'
+
+# --- CA material (sneakernet via the read-only /ca-pub volume; no network path) ---
+# The user CA PUBLIC key authorizes certs; the host key+cert let clients trust us.
+# The user CA PRIVATE key never reaches this host (it stays in the ca container).
+if [ -f /ca-pub/user_ca.pub ]; then
+    cp /ca-pub/user_ca.pub /etc/ssh/user_ca.pub
+    echo "[jumphost] installed TrustedUserCAKeys from CA store"
+else
+    echo "[jumphost] WARN: /ca-pub/user_ca.pub missing — cert auth will fail until CA init runs"
+fi
+if [ -f /ca-pub/ssh_host_ed25519_key ] && [ -f /ca-pub/ssh_host_ed25519_key-cert.pub ]; then
+    cp /ca-pub/ssh_host_ed25519_key /etc/ssh/ssh_host_ed25519_key
+    cp /ca-pub/ssh_host_ed25519_key.pub /etc/ssh/ssh_host_ed25519_key.pub 2>/dev/null || true
+    cp /ca-pub/ssh_host_ed25519_key-cert.pub /etc/ssh/ssh_host_ed25519_key-cert.pub
+    chmod 600 /etc/ssh/ssh_host_ed25519_key
+    echo "[jumphost] installed CA-signed host key + certificate"
+else
+    # Fallback so sshd can still start on the standalone dev bench.
+    [ -f /etc/ssh/ssh_host_ed25519_key ] || ssh-keygen -t ed25519 -f /etc/ssh/ssh_host_ed25519_key -N '' -q
+    sed -i 's#^HostCertificate#\#HostCertificate#' /etc/ssh/sshd_config
+    echo "[jumphost] WARN: no CA host cert — generated a plain host key (dev fallback)"
+fi
+
+touch /etc/ssh/revoked_keys
+mkdir -p /etc/jit /var/log/jumphost/tlog
+[ -f /etc/jit/grants.csv ] || echo "user,ticket,start,end,approver" > /etc/jit/grants.csv
+# The CA writes JIT-GRANT lines to the shared jit.log; stream them into auth.log
+# so the SIEM sees grants (revokes are written to auth.log directly by the reaper).
+touch /etc/jit/jit.log
+( tail -F /etc/jit/jit.log >> /var/log/auth.log 2>/dev/null & )
+
+# --- Deterministic TOTP enrolment from the lab seeds in the environment ---
+# Writing the google-authenticator file directly (instead of the interactive tool)
+# makes codes reproducible so attacker scripts (oathtool) and tests can log in.
+enroll() {  # $1=user  $2=base32_seed
+    local u="$1" seed="$2" home="/home/$1"
+    [ -n "$seed" ] || { echo "[jumphost] no seed for $u, skipping"; return; }
+    mkdir -p "$home"
+    {
+        echo "$seed"
+        echo '" RATE_LIMIT 3 30'
+        echo '" WINDOW_SIZE 3'
+        echo '" DISALLOW_REUSE'
+        echo '" TOTP_AUTH'
+    } > "$home/.google_authenticator"
+    chown "$u:$u" "$home/.google_authenticator" 2>/dev/null || true
+    chmod 600 "$home/.google_authenticator"
+    echo "[jumphost] enrolled TOTP for $u"
+}
+enroll operator1 "${TOTP_SEED_OPERATOR1:-}"
+enroll engineer1 "${TOTP_SEED_ENGINEER1:-}"
+enroll vendor1   "${TOTP_SEED_VENDOR1:-}"
+enroll admin1    "${TOTP_SEED_ADMIN1:-}"
+
+# --- Logging: the auth.log is the log contract; expose it under /var/log/jumphost ---
+touch /var/log/auth.log
+ln -sf /var/log/auth.log /var/log/jumphost/auth.log
+touch /var/log/jumphost/audit.log
+
+# --- auditd (best-effort: the kernel audit netlink may be unavailable in WSL2) ---
+if auditctl -s >/dev/null 2>&1 || service auditd start >/dev/null 2>&1; then
+    augenrules --load >/dev/null 2>&1 || auditctl -R /etc/audit/rules.d/ot.rules >/dev/null 2>&1 || true
+    # Mirror audit events into the shipped file.
+    ( tail -F /var/log/audit/audit.log >> /var/log/jumphost/audit.log 2>/dev/null & )
+    echo "[jumphost] auditd started"
+else
+    echo "[jumphost] WARN: auditd/kernel-audit unavailable; execve/sshsock events degraded"
+fi
+
+# --- fail2ban (attack #2 network-layer cap) ---
+( fail2ban-server -xf -b >/dev/null 2>&1 & ) && echo "[jumphost] fail2ban started" || true
+
+# --- session reaper (attack #11) ---
+( /usr/local/bin/reaper.sh & ) && echo "[jumphost] session reaper started"
+
+echo "[jumphost] starting sshd (cert + TOTP only)"
+exec /usr/sbin/sshd -D -e

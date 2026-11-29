@@ -5,8 +5,9 @@
 # Override DC / scanner / jump service for the full lab:
 #   DC="docker compose" SCAN=attacker JUMP=jumphost bash infra/gate_a.sh
 set -uo pipefail
-
-DC="${DC:-docker compose -f infra/compose.dev.yaml}"
+export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*'   # keep /container/paths intact on Git Bash
+if docker compose version >/dev/null 2>&1; then COMPOSE="docker compose"; else COMPOSE="docker-compose"; fi
+DC="${DC:-$COMPOSE -f infra/compose.dev.yaml}"
 SCAN="${SCAN:-scanner}"       # attacker stand-in on corp (10.10.1.66)
 JUMP="${JUMP:-jump-stub}"     # jump-host stand-in on dmz (10.10.2.10)
 pass=0; fail=0

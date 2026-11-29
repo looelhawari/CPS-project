@@ -1,0 +1,12 @@
+# ca/compose.ca.yaml (owner: M2) — the air-gapped CA. NOT part of the running
+# lab (no network at all); it is invoked on demand to mint/rotate certificates:
+#   docker compose -f ca/compose.ca.yaml run --rm ca /usr/local/bin/setup_ca.sh
+#   docker compose -f ca/compose.ca.yaml run --rm ca /usr/local/bin/enroll_key.sh operator1 480
+#   docker compose -f ca/compose.ca.yaml run --rm ca /usr/local/bin/sign_access.sh vendor1 T42 60 alice
+name: ot-ca
+services:
+  ca:
+    build: ./ca
+    network_mode: none          # air-gapped: the CA key never touches a network
+    volumes:
+      - ./store:/ca             # CA keys + issued certs live here on the host, 0700
