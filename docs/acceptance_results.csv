@@ -1,0 +1,12 @@
+scenario,prevented,detected,ttd_seconds
+01,yes,yes,19
+02,yes,yes,3
+03,yes,yes,20
+04,yes,yes,12
+05,yes,yes,6
+06,yes,yes,3
+07,yes,yes,11
+08,yes,yes,10
+09,yes,yes,33
+10,yes,yes,73
+11,yes,yes,157

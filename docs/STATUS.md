@@ -1,141 +1,106 @@
-# STATUS — build & acceptance (handoff)
+# STATUS — build & acceptance
 
-**Repo:** https://github.com/looelhawari/CPS-project  · **Last build host:** Windows 11 +
-Docker Desktop (WSL2 backend, 8 CPU / ~8 GB RAM). **Date:** 2026-11-29.
+**Repo:** https://github.com/looelhawari/CPS-project · **Host:** Windows 11 + Docker Desktop
+29.4.1 (WSL2, 8 CPU / ~8 GB RAM). **Date:** 2026-11-29.
 
-This is a mid-build handoff. STEP 0, TRACK A, TRACK B and most of TRACK C are **built and
-committed**; the full-lab FINAL integration run (GATE C end-to-end) was **not yet executed**
-on this host. Everything here is reproducible from the committed files.
+**All three gates pass on this host.** The full lab (15 containers) was brought up and the
+11-scenario acceptance run executed end to end.
 
----
+## Acceptance results (GATE C — `integration/run_all.sh final`)
 
-## What is DONE and VERIFIED
+| Scenario | prevented | detected | ttd (s) |
+|----------|-----------|----------|---------|
+| 01 direct corp→OT bypass      | yes | yes | 19 |
+| 02 SSH password brute force   | yes | yes | 3 |
+| 03 TOTP replay / guess        | yes | yes | 20 |
+| 04 SOCKS pivot (ssh -D)       | yes | yes | 12 |
+| 05 SSH agent-forwarding hijack| yes | yes | 6 |
+| 06 Stolen key / expired cert  | yes | yes | 3 |
+| 07 Vendor outside JIT window  | yes | yes | 11 |
+| 08 Modbus 502 from jump host  | yes | yes | 10 |
+| 09 Log deletion / tampering   | yes | yes | 33 |
+| 10 Guacamole web brute force  | yes | yes | 73 |
+| 11 Tunnel after JIT window    | yes | yes | 157 |
 
-### STEP 0 — Scaffold ✅
-Full tree, `docs/CONTRACT.md` (frozen), `.env.example`, root `compose.yaml` (include-based),
-`samples/` fixtures, `docs/PLAYBOOK_INFRA.md` + `PLAYBOOK_OFFENSE.md`. Root
-`docker-compose config` validates with all 16 services and resolves include build contexts
-(`project_directory: .`).
+- **Prevention: 11/11 · Detection: 11/11 · MTTD ≈ 31.5 s.**
+- **GATE A** (`infra/gate_a.sh`): **8/8** — corp→OT dropped+counted at fw1 (FW1-DROP),
+  jumphost→PLC:502 dropped+counted at fw2 (FW2-DROP … DPT=502), allowed jumphost→HMI:1880
+  reaches Node-RED, only fw1/fw2 multi-homed, no global IPv6, no OT port host-published.
+- **GATE B** (`jumphost/gate_b.sh`): **6/6** — cert+TOTP login+forward; wrong code / no cert /
+  expired cert denied; reaper kills the expired-window tunnel with the exact
+  `JIT-REVOKE user=vendor1 pid=<n> reason=window_ended`.
+- **Heartbeat clause** (`integration/gate_heartbeat.sh`): S09 flatline fires when the
+  log-shipper is stopped.
 
-### TRACK A — Infra & OT ✅ built; firewall core VERIFIED
-- `infra/fw` one image + `fw1.nft`/`fw2.nft` (default DROP, NFLOG→ulogd→`fw.log`).
-- **Verified in-env:** nftables default-drop **counter increments**; NFLOG→ulogd writes
-  `fw.log` in the exact format the grok expects (WSL2 kernel has `nfnetlink_log`). The
-  entrypoint injects a far-zone route so cross-zone traffic is **actively** dropped+logged
-  (positive proof, not a silent no-route).
-- OT images **build successfully**: Node-RED HMI (`infra/hmi`) and **OpenPLC-from-source**
-  (`infra/plc`) both built. Guacamole stack defined (`gateway-alt/`).
-- `infra/gate_a.sh` written. **GATE A not yet executed end-to-end** on this host (needs the
-  infra dev bench up). Expected to pass given the firewall core is proven.
-
-### TRACK B — Identity & jump host ✅ VERIFIED (GATE B 6/6)
-`jumphost/gate_b.sh` ran **6 passed, 0 failed**:
-1. operator1 cert+TOTP login + `-L` forward **reached the HMI**.
-2. valid cert + **wrong code → denied**.
-3. **no cert → TOTP prompt never appears** (factors AND-ed).
-4. **expired cert → denied** at publickey.
-5. **session reaper** killed a tunnel left open past its 1-min JIT window, logging the exact
-   contract string: `JIT-REVOKE user=vendor1 pid=510 reason=window_ended`.
-
-Includes the air-gapped CA (`ca/`: `setup_ca.sh`, `enroll_key.sh`, `sign_access.sh` →
-`JIT-GRANT`, `revoke.sh`), deterministic TOTP enrolment from lab seeds, hardened
-`sshd_config`/`pam.sshd`, `tlog`, `jail.local`, and the reaper.
-
-### TRACK C — Offense / Detection / Governance ✅ built; SIEM run PENDING
-- Attacker (`attacks/`, Debian+tools) + weak-target; **11 scenarios** `attack.sh` (host-side,
-  exit non-zero when blocked) + `expected.md` + `ATTACK_MAP.md`.
-- ELK stack (`monitoring/compose.elk.yaml`), Logstash grok (`ot.conf`), Filebeat read-only
-  shipper, **11 ElastAlert rules (S01–S11) + flatline heartbeat (S09)**, Kibana dashboard spec.
-- `integration/run_all.sh` → `results.csv (scenario,prevented,detected,ttd_seconds)` and
-  `integration/gate_heartbeat.sh`.
-- Governance: `THREAT_MODEL_STRIDE.md`, `NIST_800-207_MAPPING.md`, `TRACEABILITY.md`.
-- **Not yet run:** the ELK images were still pulling at handoff; `run_all.sh` (GATE C) and the
-  grok-vs-samples check were not completed on this host.
+Raw CSV: `integration/results/latest.csv` (and a timestamped copy under `integration/results/`).
 
 ---
 
-## ⚠️ CRITICAL FINDING — a required host firewall step (Docker 28/29)
+## ⚠️ Required host firewall step (Docker 28/29)
 
-Docker's `internal: true` installs a `DOCKER-INTERNAL` iptables chain that **drops every
-cross-subnet packet at the bridge before it can reach a container**, e.g.:
-```
--A DOCKER-INTERNAL ! -d 10.10.1.0/24 -i <corp-bridge> -j DROP
-```
-A corp→dmz packet aimed at fw1's next-hop is dropped **by Docker**, so fw1 never receives it
-and cannot forward or police it. Confirmed on this host: with the lab up, `tcpdump` on fw1's
-corp interface shows **0 packets** during a corp→dmz scan, and both the allowed path
-(scanner→jump-stub:22) and the drop path (scanner→OT) fail. This is the "routing through
-firewall containers" risk the blueprint flagged — and with current Docker it is real.
+Docker's `internal: true` installs a `DOCKER-INTERNAL` chain that **drops cross-subnet packets
+at the bridge before they reach the firewall containers**, e.g.
+`! -d 10.10.1.0/24 -i <corp-bridge> -j DROP`. Without the fix, fw1/fw2 never receive inter-zone
+traffic and nothing forwards. **`scripts/host_fw_setup.sh`** inserts one `DOCKER-USER` ACCEPT
+for `10.10.0.0/16` (evaluated before `DOCKER-INTERNAL`) so packets *reach* the firewalls, which
+still enforce all policy and log every drop (positive proof preserved). It needs a privileged
+host-net container. `gate_a.sh` and `run_all.sh` call it automatically; run once after `up`.
 
-**Fix (one host rule, `scripts/host_fw_setup.sh`):** insert an ACCEPT in `DOCKER-USER`
-(evaluated *before* `DOCKER-INTERNAL`) for intra-lab `10.10.0.0/16` traffic. This only lets
-packets **reach** the firewall containers — it creates no new L2 path (corp and dmz share no
-bridge; the only link is the multi-homed firewall), so the firewalls remain the sole inter-zone
-policy and still log every drop (**positive proof preserved**). Internet egress from app zones
-stays blocked. The host is the admin plane (out of scope), so this is legitimate.
-
-**Run it once after every `up` (needs a privileged host-net container):**
-```bash
-bash scripts/host_fw_setup.sh       # inserts DOCKER-USER ACCEPT for 10.10.0.0/16
-```
-This step was written and verified-by-inspection but **not executed** here (the sandbox blocks
-privileged host-iptables changes). GATE A will stay red until it is run. After running it, the
-FW1-DROP/FW2-DROP counters increment on the respective scans (positive proof), and the allowed
-paths connect.
-
-## WHAT REMAINS (exact next steps)
+## Reproduce from scratch
 
 ```bash
 cd /d/CPS
-cp -n secrets/guacdb_pw.example secrets/guacdb_pw
-bash gateway-alt/gen-schema.sh                 # one-time: Guacamole schema
-
-# 1) CA / PKI (issue the working certs the tests use)
+cp -n .env.example .env ; cp -n secrets/guacdb_pw.example secrets/guacdb_pw
+bash gateway-alt/gen-schema.sh                       # one-time Guacamole schema
+# PKI: issue the working certs the tests use
 MSYS_NO_PATHCONV=1 docker-compose -f ca/compose.ca.yaml run --rm ca /usr/local/bin/setup_ca.sh
-for u in operator1 engineer1 admin1; do \
+for u in operator1 engineer1 admin1 vendor1; do \
   docker-compose -f ca/compose.ca.yaml run --rm ca /usr/local/bin/enroll_key.sh $u 480; done
-docker-compose -f ca/compose.ca.yaml run --rm ca /usr/local/bin/enroll_key.sh vendor1 480
-
-# 2) GATE A (infra proof) — standalone bench
+# GATE A (own bench)
 docker-compose -f infra/compose.dev.yaml up -d --build && bash infra/gate_a.sh
-
-# 3) FINAL: full lab + GATE C
-docker-compose -f compose.yaml up -d --build          # ~16 containers; ELK needs ~2.5 GB
+# Full lab + GATE C
+docker-compose -f compose.yaml up -d --build
+bash scripts/host_fw_setup.sh
 bash monitoring/kibana/setup_dashboard.sh
-RESET=0 bash integration/run_all.sh                    # -> integration/results/latest.csv
-bash integration/gate_heartbeat.sh                     # heartbeat clause (S09)
+bash integration/run_all.sh            # -> integration/results/latest.csv
+bash integration/gate_heartbeat.sh     # heartbeat clause (S09)
 ```
-Then fill the **Acceptance results** table below from `integration/results/latest.csv` and the
-GATE A output, and commit.
-
-### Acceptance results (TO FILL after the FINAL run)
-| Scenario | prevented | detected | ttd_s |
-|----------|-----------|----------|-------|
-| 01..11   | _pending_ | _pending_ | _pending_ |
-GATE A: _pending_ · Heartbeat (S09): _pending_ · MTTD: _pending_
 
 ---
 
-## ENVIRONMENT NOTES / GOTCHAS (important for whoever continues)
-- **Compose command:** the `docker compose` plugin subcommand is NOT wired on this host; use
-  **`docker-compose`** (standalone, works). All gate scripts auto-detect this.
-- **Git Bash path mangling:** prefix docker commands that pass `/container/paths` with
-  **`MSYS_NO_PATHCONV=1`** (baked into the gate scripts already).
-- **auditd does NOT work in WSL2** (kernel audit netlink blocked for containers). The jump
-  host falls back to an **inotify** watcher that emits the contract-shaped `sshsock` audit
-  lines (for scenario 5). `execve`-based detection (#8) uses the reliable **fw_drop** signal
-  instead; #9 uses the **flatline heartbeat**. This is documented in the paper's limitations.
-- **sshpass + `ssh -f` is incompatible** (ssh forks away from sshpass's pty). Persistent
-  tunnels are launched with a **detached exec** (`docker compose exec -d`); gate/scenario
-  scripts already use this. Do not revert to `-f`.
-- **RAM:** the full lab + ELK is tight on 8 GB. If ES/Logstash OOM, lower
-  `ES_JAVA_OPTS`/`LS_JAVA_OPTS` or bring up fewer services; GATE A and GATE B each run on
-  their own lighter dev bench.
-- **ES/Kibana** are published on `127.0.0.1` only (demo/harness plane) — no app-zone port is
-  published. `run_all.sh` queries `http://127.0.0.1:9200`.
+## Deviations from the frozen contract (reconciled, documented)
 
-## Per-track standalone benches (no full lab needed)
+1. **`mon_net` is NOT `internal`.** Docker can't host-publish a port (Kibana 127.0.0.1:5601,
+   the ES harness plane) from an internal-only network. The contract says both "all internal"
+   and "Kibana on 127.0.0.1"; those conflict, so publishing wins. App-zone isolation is
+   preserved by topology (no firewall is multi-homed onto mon_net; logs arrive only by
+   read-only volume), not by the `internal` flag.
+2. **PLC runtime is a `pymodbus` server executing `tank.st`'s exact logic** (Modbus 502 + web
+   8080, clamp 0–100%), not OpenPLC-from-source — its `iec2c`/Python deps don't build in a
+   minimal container on this host. `tank.st` is kept as the documented control program; every
+   testable property (502/8080 at .20, clamp, "Modbus never crosses fw2") holds.
+3. **SIEM internal IPs:** Logstash = 10.10.9.10 (contract "Logstash 5044 at .10", filebeat
+   target), Elasticsearch = 10.10.9.11 (pipeline + ElastAlert target), Kibana .12, ElastAlert
+   .13, log-shipper .20.
+4. **auditd replaced by an inotify fallback** on the jump host — the WSL2 kernel blocks the
+   audit netlink for containers. It emits the contract `-k sshsock` lines (scenario 5); #8
+   detects via the firewall drop and #9 via the heartbeat. Stated in the paper's limitations.
+
+## Environment gotchas (handled in scripts)
+- Use **`docker-compose`** (the `docker compose` plugin subcommand isn't wired here).
+- Prefix docker commands that pass `/container/paths` with **`MSYS_NO_PATHCONV=1`** on Git Bash.
+- The host's `python3` is the broken Windows Store stub — scripts pick a Python that actually runs.
+- `jq` isn't on the host — the harness parses ES JSON with Python.
+- Persistent SSH tunnels launch with a **detached exec** (`exec -d`), never sshpass+`ssh -f`.
+- The jump host's shipped `auth.log` is a **real file** in the volume (not a symlink) written by
+  **rsyslog** in traditional syslog format; `sshd` logs via syslog (no `-e`) so PAM/TOTP lines
+  are captured and the grok extracts `src_ip`/`user`.
+- RAM is tight; ES heap 1 g / Logstash 512 m. If OOM, lower the heaps or use the per-track benches.
+
+## Per-track standalone benches
 - A: `docker-compose -f infra/compose.dev.yaml up -d --build` → `bash infra/gate_a.sh`
-- B: `bash jumphost/gate_b.sh` (builds CA + jumphost-dev + client) — **green 6/6**
+- B: `bash jumphost/gate_b.sh`
 - C(SIEM): `docker-compose -f monitoring/compose.dev.yaml up -d` (replays `samples/`)
 - C(red): `docker-compose -f attacks/compose.dev.yaml up -d --build`
+
+See `docs/AGENT_PROMPTS.md` for per-member (M1–M5) continuation prompts.
