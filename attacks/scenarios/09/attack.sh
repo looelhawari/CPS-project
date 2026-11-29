@@ -5,9 +5,10 @@ SCEN=S9; . "$(dirname "$0")/../_lib.sh"
 ES_URL="${ES_URL:-http://127.0.0.1:9200}"
 MARK="tamper-probe-$(date +%s)"
 echo "[$SCEN] write a marker, let it ship, then truncate auth.log on the jump host..."
-jh "printf '%s jumphost audit: %s\n' \"\$(date '+%b %e %H:%M:%S')\" '$MARK' >> /var/log/auth.log"
+# The shipped auth log is the REAL file in the volume (/var/log/jumphost/auth.log).
+jh "printf '%s jumphost audit: %s\n' \"\$(date '+%b %e %H:%M:%S')\" '$MARK' >> /var/log/jumphost/auth.log"
 sleep 25                                   # give the shipper time to forward it
-jh ": > /var/log/auth.log; rm -f /var/log/jumphost/tlog/*.json 2>/dev/null; echo truncated" | sed 's/^/  /'
+jh ": > /var/log/jumphost/auth.log; rm -f /var/log/jumphost/tlog/*.json 2>/dev/null; echo truncated" | sed 's/^/  /'
 sleep 3
 # Did the evidence survive in the SIEM despite local truncation?
 PY=""; for c in python python3 py; do "$c" -c "import sys" >/dev/null 2>&1 && { PY="$c"; break; }; done
