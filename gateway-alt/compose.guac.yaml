@@ -45,3 +45,19 @@ services:
     volumes:
       - log_guac:/usr/local/tomcat/logs
     networks: { dmz_net: { ipv4_address: 10.10.2.20 } }
+
+  # The guacamole image runs as a non-root user with no `ip` tool, so it can't set
+  # its own route like the route-init endpoints. This sidecar shares guacamole's
+  # network namespace and injects the return route to corp via fw1 (so corp->guac
+  # gets a reply — attack #10 and the demo). It then idles to keep the route.
+  guac-route:
+    image: alpine:3.20
+    network_mode: "service:guacamole"
+    cap_add: [NET_ADMIN]
+    depends_on: [guacamole]
+    restart: unless-stopped
+    command:
+      - sh
+      - -c
+      - "ip route del 10.10.1.0/24 2>/dev/null; ip route add 10.10.1.0/24 via 10.10.2.1;
+         echo '[guac-route] corp via fw1 added'; sleep infinity"

@@ -9,6 +9,9 @@ banaction = iptables-multiport
 [sshd]
 enabled  = true
 port     = 22
+# aggressive mode also matches "Connection closed by authenticating user ... [preauth]"
+# (what a cert+TOTP brute force produces, since passwords are off).
+mode     = aggressive
 logpath  = /var/log/jumphost/auth.log
 maxretry = 5
 findtime = 60

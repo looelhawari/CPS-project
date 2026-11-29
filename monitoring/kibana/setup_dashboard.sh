@@ -15,10 +15,12 @@ curl -s -X POST "$KB/api/data_views/data_view" \
   -d '{"data_view":{"title":"otgw-*","name":"OT Gateway","timeFieldName":"@timestamp"}}' \
   >/dev/null 2>&1 && echo "[kibana] data view otgw-* created (or already exists)"
 
-# Import saved objects (dashboard + visualizations) if the ndjson is present.
-if [ -f "$(dirname "$0")/otgw-dashboard.ndjson" ]; then
+# Generate the dashboard ndjson (data view + 6 panels + dashboard), then import it.
+PY=""; for c in python python3 py; do "$c" -c "import sys" >/dev/null 2>&1 && { PY="$c"; break; }; done
+ND="$(dirname "$0")/otgw-dashboard.ndjson"
+[ -n "$PY" ] && "$PY" "$(dirname "$0")/gen_dashboard.py" "$ND" >/dev/null 2>&1
+if [ -f "$ND" ]; then
   curl -s -X POST "$KB/api/saved_objects/_import?overwrite=true" \
-    -H 'kbn-xsrf: true' --form file=@"$(dirname "$0")/otgw-dashboard.ndjson" \
-    >/dev/null 2>&1 && echo "[kibana] dashboard imported"
+    -H 'kbn-xsrf: true' --form file=@"$ND" >/dev/null 2>&1 && echo "[kibana] dashboard imported"
 fi
-echo "[kibana] open $KB/app/dashboards"
+echo "[kibana] open $KB/app/dashboards  (dashboard: 'OT Gateway — Security Monitoring')"
