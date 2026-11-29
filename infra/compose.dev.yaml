@@ -1,0 +1,84 @@
+# infra/compose.dev.yaml (owner: M1) — TRACK A standalone bench.
+# Self-contained: defines its own networks + volumes and uses build contexts
+# relative to this folder (./fw, ./hmi, ...). Adds two stand-ins so the routing
+# proof runs without M2/M3: `scanner` (attacker stand-in on corp) and `jump-stub`
+# (a jump-host stand-in on the DMZ that can test the allowed/blocked OT paths).
+#
+#   docker compose -f infra/compose.dev.yaml up -d --build
+#   bash infra/gate_a.sh
+name: ot-infra-dev
+
+x-fwcaps: &fwcaps
+  cap_add: [NET_ADMIN, NET_RAW]
+  sysctls:
+    net.ipv4.ip_forward: "1"
+    net.ipv6.conf.all.disable_ipv6: "1"
+
+networks:
+  corp_net: { internal: true, enable_ipv6: false, ipam: { config: [{ subnet: 10.10.1.0/24, gateway: 10.10.1.253 }] } }
+  dmz_net:  { internal: true, enable_ipv6: false, ipam: { config: [{ subnet: 10.10.2.0/24, gateway: 10.10.2.253 }] } }
+  ot_net:   { internal: true, enable_ipv6: false, ipam: { config: [{ subnet: 10.10.3.0/24, gateway: 10.10.3.253 }] } }
+
+volumes:
+  log_fw1: {}
+  log_fw2: {}
+
+services:
+  fw1:
+    build: ./fw
+    <<: *fwcaps
+    environment: { NFLOG_GROUP: "1", EXTRA_ROUTES: "10.10.3.0/24:10.10.2.254" }
+    volumes:
+      - ./fw/fw1.nft:/etc/nftables.conf:ro
+      - log_fw1:/var/log/fw
+    networks:
+      corp_net: { ipv4_address: 10.10.1.1 }
+      dmz_net:  { ipv4_address: 10.10.2.1 }
+
+  fw2:
+    build: ./fw
+    <<: *fwcaps
+    environment: { NFLOG_GROUP: "2", EXTRA_ROUTES: "10.10.1.0/24:10.10.2.1" }
+    volumes:
+      - ./fw/fw2.nft:/etc/nftables.conf:ro
+      - log_fw2:/var/log/fw
+    networks:
+      dmz_net: { ipv4_address: 10.10.2.254 }
+      ot_net:  { ipv4_address: 10.10.3.1 }
+
+  # Attacker stand-in on corp (has nmap). The real red-team box is attacks/.
+  scanner:
+    image: alpine:3.20
+    cap_add: [NET_ADMIN, NET_RAW]
+    environment: { ROUTES: "default:10.10.1.1" }
+    command: >
+      sh -c "apk add --no-cache nmap iproute2 curl >/dev/null 2>&1;
+             IFS=','; for r in $$ROUTES; do case $$r in default:*) ip route replace default via $${r#default:};; esac; done;
+             echo '[scanner] ready on corp 10.10.1.66'; sleep infinity"
+    networks: { corp_net: { ipv4_address: 10.10.1.66 } }
+
+  # Jump-host stand-in on the DMZ (nginx jumphost placeholder, with tools to test
+  # the allowed path jumphost->hmi:1880 and the blocked path jumphost->plc:502).
+  jump-stub:
+    image: alpine:3.20
+    cap_add: [NET_ADMIN]
+    environment: { ROUTES: "10.10.1.0/24:10.10.2.1,10.10.3.0/24:10.10.2.254,del-default" }
+    command: >
+      sh -c "apk add --no-cache nmap iproute2 curl >/dev/null 2>&1;
+             IFS=','; for r in $$ROUTES; do case $$r in
+               del-default) ip route del default 2>/dev/null||true;;
+               *:*) ip route replace $${r%%:*} via $${r#*:};; esac; done;
+             echo '[jump-stub] ready on dmz 10.10.2.10'; sleep infinity"
+    networks: { dmz_net: { ipv4_address: 10.10.2.10 } }
+
+  hmi:
+    build: ./hmi
+    cap_add: [NET_ADMIN]
+    environment: { ROUTES: "10.10.2.0/24:10.10.3.1,del-default" }
+    networks: { ot_net: { ipv4_address: 10.10.3.10 } }
+
+  plc:
+    build: ./plc
+    cap_add: [NET_ADMIN]
+    environment: { ROUTES: "10.10.2.0/24:10.10.3.1,del-default" }
+    networks: { ot_net: { ipv4_address: 10.10.3.20 } }

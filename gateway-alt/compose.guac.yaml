@@ -1,0 +1,45 @@
+# gateway-alt/compose.guac.yaml (owner: M1) — browser-based alternative gateway.
+# Included by root compose.yaml (project_directory: .), so paths are repo-root
+# relative and the networks/log_guac volume come from root.
+# Same three controls as the SSH side (MFA, per-user targets, recording) so the
+# paper comparison is apples-to-apples.
+name: ot-gateway
+
+secrets:
+  guacdb_pw:
+    file: ./secrets/guacdb_pw
+
+services:
+  guacdb:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: guacdb
+      POSTGRES_USER: guacuser
+      POSTGRES_PASSWORD_FILE: /run/secrets/guacdb_pw
+    secrets: [guacdb_pw]
+    # initdb/ holds 01-schema.sql (generated once) + 02-connections.sql.
+    volumes:
+      - ./gateway-alt/initdb:/docker-entrypoint-initdb.d:ro
+    networks: { dmz_net: {} }
+
+  guacd:
+    image: guacamole/guacd:1.5.5
+    # guacd writes session recordings here (the browser-world equivalent of tlog).
+    volumes:
+      - log_guac:/var/lib/guacamole/recordings
+    networks: { dmz_net: {} }
+
+  guacamole:
+    image: guacamole/guacamole:1.5.5
+    depends_on: [guacd, guacdb]
+    environment:
+      GUACD_HOSTNAME: guacd
+      POSTGRESQL_HOSTNAME: guacdb
+      POSTGRESQL_DATABASE: guacdb
+      POSTGRESQL_USER: guacuser
+      POSTGRESQL_PASSWORD_FILE: /run/secrets/guacdb_pw
+      TOTP_ENABLED: "true"          # require a TOTP code on every login (attack #10)
+    secrets: [guacdb_pw]
+    volumes:
+      - log_guac:/usr/local/tomcat/logs
+    networks: { dmz_net: { ipv4_address: 10.10.2.20 } }

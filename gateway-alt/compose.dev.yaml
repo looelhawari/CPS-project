@@ -1,0 +1,52 @@
+# gateway-alt/compose.dev.yaml (owner: M1) — Guacamole standalone bench.
+# Run the schema generator FIRST (one-time), then bring the stack up:
+#   bash gateway-alt/gen-schema.sh
+#   cp secrets/guacdb_pw.example secrets/guacdb_pw   # if not already
+#   docker compose -f gateway-alt/compose.dev.yaml up -d
+# Guacamole UI: http://127.0.0.1:8080/guacamole  (guacadmin / guacadmin, then TOTP)
+name: guac-dev
+
+secrets:
+  guacdb_pw:
+    file: ../secrets/guacdb_pw
+
+networks:
+  dmz_net: { internal: true, enable_ipv6: false, ipam: { config: [{ subnet: 10.10.2.0/24, gateway: 10.10.2.253 }] } }
+
+volumes:
+  log_guac: {}
+
+services:
+  guacdb:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: guacdb
+      POSTGRES_USER: guacuser
+      POSTGRES_PASSWORD_FILE: /run/secrets/guacdb_pw
+    secrets: [guacdb_pw]
+    volumes:
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+    networks: { dmz_net: {} }
+
+  guacd:
+    image: guacamole/guacd:1.5.5
+    volumes:
+      - log_guac:/var/lib/guacamole/recordings
+    networks: { dmz_net: {} }
+
+  guacamole:
+    image: guacamole/guacamole:1.5.5
+    depends_on: [guacd, guacdb]
+    # DEV ONLY: publish on localhost so you can reach the UI + run attack #10.
+    ports: ["127.0.0.1:8080:8080"]
+    environment:
+      GUACD_HOSTNAME: guacd
+      POSTGRESQL_HOSTNAME: guacdb
+      POSTGRESQL_DATABASE: guacdb
+      POSTGRESQL_USER: guacuser
+      POSTGRESQL_PASSWORD_FILE: /run/secrets/guacdb_pw
+      TOTP_ENABLED: "true"
+    secrets: [guacdb_pw]
+    volumes:
+      - log_guac:/usr/local/tomcat/logs
+    networks: { dmz_net: { ipv4_address: 10.10.2.20 } }

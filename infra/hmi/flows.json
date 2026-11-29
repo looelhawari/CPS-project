@@ -1,0 +1,48 @@
+[
+  { "id": "tab_ot", "type": "tab", "label": "OT Tank HMI", "disabled": false, "info": "" },
+
+  { "id": "mb", "type": "modbus-client", "name": "PLC",
+    "clienttype": "tcp", "bufferCommands": true, "stateLogEnabled": false,
+    "tcpHost": "10.10.3.20", "tcpPort": "502", "tcpType": "DEFAULT",
+    "unit_id": "1", "commandDelay": "1", "clientTimeout": "3000",
+    "reconnectOnTimeout": true, "reconnectTimeout": "2000" },
+
+  { "id": "ui_base", "type": "ui_base",
+    "theme": { "name": "theme-dark", "lightTheme": { "default": true } },
+    "site": { "name": "OT HMI", "hideToolbar": "false", "allowSwipe": "false" } },
+  { "id": "ui_tab", "type": "ui_tab", "name": "Tank", "icon": "dashboard", "order": 1 },
+  { "id": "ui_grp", "type": "ui_group", "name": "Water Tank", "tab": "ui_tab",
+    "order": 1, "disp": true, "width": "6" },
+
+  { "id": "poll_level", "type": "modbus-read", "name": "level",
+    "topic": "", "showStatusActivities": false, "logIOActivities": false,
+    "showErrors": true, "unitid": "1", "dataType": "HoldingRegister",
+    "adr": "0", "quantity": "1", "rate": "1", "rateUnit": "s",
+    "delayOnStart": false, "startDelayTime": "", "server": "mb",
+    "wires": [ ["scale"], [] ] },
+
+  { "id": "scale", "type": "function", "name": "/100",
+    "func": "msg.payload = (Array.isArray(msg.payload) ? msg.payload[0] : msg.payload) / 100;\nreturn msg;",
+    "outputs": 1, "noerr": 0, "wires": [ ["gauge"] ] },
+
+  { "id": "gauge", "type": "ui_gauge", "name": "Tank level", "group": "ui_grp",
+    "order": 1, "width": "6", "height": "4", "gtype": "gage",
+    "title": "Tank level", "label": "%", "format": "{{value}}%",
+    "min": 0, "max": 100, "colors": ["#00b500", "#e6e600", "#ca3838"],
+    "seg1": "40", "seg2": "80", "wires": [] },
+
+  { "id": "poll_pump", "type": "modbus-read", "name": "pump",
+    "topic": "", "showStatusActivities": false, "logIOActivities": false,
+    "showErrors": true, "unitid": "1", "dataType": "Coil",
+    "adr": "0", "quantity": "2", "rate": "1", "rateUnit": "s",
+    "delayOnStart": false, "startDelayTime": "", "server": "mb",
+    "wires": [ ["pumptxt"], [] ] },
+
+  { "id": "pumptxt", "type": "function", "name": "pump state",
+    "func": "var on = Array.isArray(msg.payload) ? msg.payload[0] : msg.payload;\nmsg.payload = on ? 'PUMP ON' : 'pump off';\nreturn msg;",
+    "outputs": 1, "noerr": 0, "wires": [ ["led"] ] },
+
+  { "id": "led", "type": "ui_text", "name": "Pump", "group": "ui_grp",
+    "order": 2, "width": "6", "height": "1", "label": "Pump",
+    "format": "{{msg.payload}}", "layout": "row-spread", "wires": [] }
+]

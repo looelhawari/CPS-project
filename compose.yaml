@@ -12,17 +12,23 @@
 name: ot-gateway
 
 include:
+  # Long-form with `project_directory: .` so each fragment's relative build
+  # contexts and bind mounts resolve from the repo root, not the fragment folder.
   # --- TRACK A: networks' firewalls, endpoints and OT targets ---
-  # - infra/compose.infra.yaml
-  # --- TRACK B: hardened jump host (CA runs air-gapped via ca/compose.ca.yaml) ---
-  # - jumphost/compose.jumphost.yaml
+  - path: infra/compose.infra.yaml
+    project_directory: .
   # --- FINAL: browser-based alternative gateway ---
-  # - gateway-alt/compose.guac.yaml
+  - path: gateway-alt/compose.guac.yaml
+    project_directory: .
+  # --- TRACK B: hardened jump host (CA runs air-gapped via ca/compose.ca.yaml) ---
+  # - path: jumphost/compose.jumphost.yaml
+  #   project_directory: .
   # --- TRACK C (red team box lives on corp_net) ---
-  # - attacks/compose.attacker.yaml
+  # - path: attacks/compose.attacker.yaml
+  #   project_directory: .
   # --- TRACK C: ELK SIEM + log-shipper on mon_net ---
-  # - monitoring/compose.elk.yaml
-  []
+  # - path: monitoring/compose.elk.yaml
+  #   project_directory: .
 
 # Four internal zones. `internal: true` => Docker adds no NAT and no outside
 # route, so the ONLY path between zones is a multi-homed firewall container.

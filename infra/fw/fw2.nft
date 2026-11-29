@@ -1,0 +1,29 @@
+#!/usr/sbin/nft -f
+# infra/fw/fw2.nft — DMZ <-> OT (owner: M1).  Default DROP; only the three
+# allowed flows cross, and OT may never initiate outbound. Modbus 502 appears
+# NOWHERE, so it falls through to the logged drop (attack #8 control).
+flush ruleset
+
+table inet filter {
+    chain forward {
+        type filter hook forward priority 0; policy drop;
+
+        # Return traffic for already-allowed sessions (stateful).
+        ct state established,related accept
+
+        # jumphost (10.10.2.10) -> HMI Node-RED :1880
+        ip saddr 10.10.2.10 ip daddr 10.10.3.10 tcp dport 1880 ct state new accept
+
+        # jumphost (10.10.2.10) -> PLC web :8080
+        ip saddr 10.10.2.10 ip daddr 10.10.3.20 tcp dport 8080 ct state new accept
+
+        # guacamole (10.10.2.20) -> HMI Node-RED :1880
+        ip saddr 10.10.2.20 ip daddr 10.10.3.10 tcp dport 1880 ct state new accept
+
+        # OT must never start a connection outward -> log (group 2) + drop.
+        ip saddr 10.10.3.0/24 log prefix "FW2-DROP-EGRESS " group 2 counter drop
+
+        # Everything else crossing fw2 (incl. Modbus 502) -> log (group 2) + drop.
+        log prefix "FW2-DROP " group 2 counter drop
+    }
+}
