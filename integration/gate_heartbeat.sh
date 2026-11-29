@@ -7,7 +7,7 @@ export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*'
 cd "$(dirname "$0")/.."
 if docker compose version >/dev/null 2>&1; then COMPOSE="docker compose"; else COMPOSE="docker-compose"; fi
 ES="${ES_URL:-http://127.0.0.1:9200}"
-PY="$(command -v python3 || command -v python)"
+PY=""; for c in python python3 py; do "$c" -c "import sys" >/dev/null 2>&1 && { PY="$c"; break; }; done
 hits(){ "$PY" -c "import sys,json
 try: print(int(json.load(sys.stdin)['hits']['total']['value']))
 except Exception: print(0)"; }

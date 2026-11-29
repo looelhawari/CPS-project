@@ -12,5 +12,5 @@ CERT="/ca-keys/${USER}-cert.pub"       # ca/store/keys mounted read-only here
 cat "$CERT" >> /etc/ssh/revoked_keys
 logger -t jit "JIT-REVOKE user=${USER} reason=manual" 2>/dev/null || true
 printf '%s jumphost jit: JIT-REVOKE user=%s reason=manual\n' \
-    "$(date '+%b %e %H:%M:%S')" "$USER" >> /var/log/auth.log
+    "$(date '+%b %e %H:%M:%S')" "$USER" >> /var/log/jumphost/auth.log
 echo "[jit] revoked $USER (added to /etc/ssh/revoked_keys)"

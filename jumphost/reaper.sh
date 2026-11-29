@@ -8,7 +8,7 @@ set -uo pipefail
 GRANTS="${GRANTS:-/etc/jit/grants.csv}"
 INTERVAL="${REAPER_INTERVAL_SECONDS:-60}"
 
-log() { logger -t jit "$1"; echo "$(date '+%b %d %H:%M:%S') jumphost jit: $1" >> /var/log/auth.log; }
+log() { logger -t jit "$1"; echo "$(date '+%b %d %H:%M:%S') jumphost jit: $1" >> /var/log/jumphost/auth.log; }
 
 echo "[reaper] watching $GRANTS every ${INTERVAL}s"
 while true; do

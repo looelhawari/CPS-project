@@ -14,8 +14,8 @@ atd "sshpass -P 'erification code' -p '$CODE' ssh $O $K -L 18081:$PLC:8080 -N ve
 sleep 5
 up_before=$(jh "pgrep -u vendor1 sshd | wc -l" | tr -d '[:space:]')
 echo "  vendor1 sessions right after login: ${up_before:-0}"
-echo "  waiting ~95s for window expiry + reaper..."
-sleep 95
+echo "  waiting ~130s for window expiry + reaper..."
+sleep 130
 up_after=$(jh "pgrep -u vendor1 sshd | wc -l" | tr -d '[:space:]')
 echo "  vendor1 sessions after window: ${up_after:-?}"
 at "pkill -f vendor1@ 2>/dev/null; true" >/dev/null 2>&1

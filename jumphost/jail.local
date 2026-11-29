@@ -9,7 +9,7 @@ banaction = iptables-multiport
 [sshd]
 enabled  = true
 port     = 22
-logpath  = /var/log/auth.log
+logpath  = /var/log/jumphost/auth.log
 maxretry = 5
 findtime = 60
 bantime  = 900

@@ -34,7 +34,7 @@ mkdir -p /etc/jit /var/log/jumphost/tlog
 # The CA writes JIT-GRANT lines to the shared jit.log; stream them into auth.log
 # so the SIEM sees grants (revokes are written to auth.log directly by the reaper).
 touch /etc/jit/jit.log
-( tail -F /etc/jit/jit.log >> /var/log/auth.log 2>/dev/null & )
+( tail -F /etc/jit/jit.log >> /var/log/jumphost/auth.log 2>/dev/null & )
 
 # --- Deterministic TOTP enrolment from the lab seeds in the environment ---
 # Writing the google-authenticator file directly (instead of the interactive tool)
@@ -59,10 +59,26 @@ enroll engineer1 "${TOTP_SEED_ENGINEER1:-}"
 enroll vendor1   "${TOTP_SEED_VENDOR1:-}"
 enroll admin1    "${TOTP_SEED_ADMIN1:-}"
 
-# --- Logging: the auth.log is the log contract; expose it under /var/log/jumphost ---
-touch /var/log/auth.log
-ln -sf /var/log/auth.log /var/log/jumphost/auth.log
-touch /var/log/jumphost/audit.log
+# --- Logging: the shipped auth.log is a REAL file in the volume (NOT a symlink;
+#     a symlink's target would not exist inside the log-shipper container). sshd
+#     and PAM log via syslog, so we run rsyslog to write authpriv -> auth.log in
+#     proper syslog format (the grok the SIEM uses). `sshd -e` is NOT used because
+#     -e replaces syslog with stderr and would drop the PAM/TOTP lines entirely.
+AUTHLOG=/var/log/jumphost/auth.log
+# A previous image version left a symlink here in the persistent volume; replace
+# it with a REAL file so the log-shipper (which has no /var/log/auth.log) can read it.
+[ -L "$AUTHLOG" ] && rm -f "$AUTHLOG"
+touch "$AUTHLOG" /var/log/jumphost/audit.log
+cat > /etc/rsyslog.conf <<'RS'
+module(load="imuxsock")
+$FileCreateMode 0644
+# Traditional syslog format "Mon DD HH:MM:SS host tag: msg" so the SIEM grok
+# (%{SYSLOGTIMESTAMP} %{HOSTNAME} sshd[pid]: ...) extracts src_ip/user/etc.
+$ActionFileDefaultTemplate RSYSLOG_TraditionalFileFormat
+*.*  action(type="omfile" file="/var/log/jumphost/auth.log")
+RS
+rsyslogd 2>/dev/null || service rsyslog start >/dev/null 2>&1 || true
+echo "[jumphost] rsyslog -> $AUTHLOG"
 
 # --- auditd (best-effort: the kernel audit netlink may be unavailable in WSL2) ---
 if auditctl -s >/dev/null 2>&1 || service auditd start >/dev/null 2>&1; then
@@ -92,5 +108,7 @@ fi
 # --- session reaper (attack #11) ---
 ( /usr/local/bin/reaper.sh & ) && echo "[jumphost] session reaper started"
 
-echo "[jumphost] starting sshd (cert + TOTP only)"
-exec /usr/sbin/sshd -D -e
+echo "[jumphost] starting sshd (cert + TOTP only; logs via syslog -> auth.log)"
+# No -e: sshd logs to syslog (authpriv) so rsyslog writes them to the shipped
+# auth.log in the format the SIEM grok expects.
+exec /usr/sbin/sshd -D

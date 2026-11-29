@@ -81,7 +81,7 @@ R=$(cexec "
     -o NumberOfPasswordPrompts=1 operator1@10.10.2.10 'echo IN' 2>&1 || true")
 echo "$R" | grep -qiE 'denied|expired|not valid' && ok "expired cert denied" \
   || no "expired cert was NOT denied: $(echo "$R"|tail -1)"
-$DEV exec -T jumphost sh -c 'grep -iE "Certificate invalid|expired" /var/log/auth.log | tail -1' 2>/dev/null | sed 's/^/   auth.log: /'
+$DEV exec -T jumphost sh -c 'grep -iE "Certificate invalid|expired" /var/log/jumphost/auth.log | tail -1' 2>/dev/null | sed 's/^/   auth.log: /'
 
 echo "-- 6. Session reaper kills a tunnel left open past its JIT window --"
 # 1-minute JIT grant for vendor1, open a -N tunnel, wait past the window.
@@ -101,7 +101,7 @@ live_after=$($DEV exec -T jumphost sh -c 'pgrep -u vendor1 sshd | wc -l' 2>/dev/
 echo "   vendor1 sshd sessions after window: ${live_after:-?}"
 [ "${live_before:-0}" -ge 1 ] && [ "${live_after:-1}" -eq 0 ] && ok "reaper killed the expired-window tunnel" \
   || no "reaper did not kill the session (before=${live_before:-0} after=${live_after:-?})"
-$DEV exec -T jumphost sh -c 'grep "JIT-REVOKE" /var/log/auth.log | grep window_ended | tail -1' 2>/dev/null | sed 's/^/   auth.log: /' \
+$DEV exec -T jumphost sh -c 'grep "JIT-REVOKE" /var/log/jumphost/auth.log | grep window_ended | tail -1' 2>/dev/null | sed 's/^/   auth.log: /' \
   && ok "JIT-REVOKE window_ended line present" || no "no JIT-REVOKE window_ended line"
 
 echo "== GATE B result: $pass passed, $fail failed =="

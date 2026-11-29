@@ -12,7 +12,7 @@ if docker compose version >/dev/null 2>&1; then COMPOSE="docker compose"; else C
 export COMPOSE
 ES="${ES_URL:-http://127.0.0.1:9200}"
 # jq is not guaranteed on the host; extract the ES hit count with python instead.
-PY="$(command -v python3 || command -v python)"
+PY=""; for c in python python3 py; do "$c" -c "import sys" >/dev/null 2>&1 && { PY="$c"; break; }; done
 hits(){ "$PY" -c "import sys,json
 try: print(int(json.load(sys.stdin)['hits']['total']['value']))
 except Exception: print(0)"; }

@@ -4,7 +4,7 @@ FROM debian:12-slim
 RUN apt-get update && apt-get install -y --no-install-recommends \
         openssh-server libpam-google-authenticator \
         tlog auditd fail2ban iproute2 procps iptables \
-        inotify-tools ca-certificates && \
+        rsyslog inotify-tools ca-certificates && \
     rm -rf /var/lib/apt/lists/*
 
 RUN mkdir -p /var/run/sshd /var/log/jumphost/tlog /etc/ssh/principals /etc/jit /ca-pub
