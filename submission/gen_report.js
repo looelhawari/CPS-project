@@ -45,22 +45,22 @@ const team = [["Ahmed Khaled Abdelhameed","231015066"],["Ali Ayman Abdelfattah",
 
 // ---- Cover ----
 const cover = [
-  new Paragraph({ spacing:{before:400,after:120}, alignment:AlignmentType.CENTER, children:[new TextRun({text:"[University / College Name]",font:HEAD,size:28,bold:true,color:NAVY})]}),
-  new Paragraph({ spacing:{after:600}, alignment:AlignmentType.CENTER, children:[new TextRun({text:"[Faculty / Department]",font:BODY,size:24,color:GREY})]}),
-  new Paragraph({ spacing:{after:120}, alignment:AlignmentType.CENTER, children:[new TextRun({text:"Graduation Project Report",font:BODY,size:22,italic:true,color:TEAL})]}),
+  new Paragraph({ spacing:{before:400,after:120}, alignment:AlignmentType.CENTER, children:[new TextRun({text:"Arab Academy for Science, Technology & Maritime Transport (AAST)",font:HEAD,size:28,bold:true,color:NAVY})]}),
+  new Paragraph({ spacing:{after:600}, alignment:AlignmentType.CENTER, children:[new TextRun({text:"College of Computing and Technology",font:BODY,size:24,color:GREY})]}),
+  new Paragraph({ spacing:{after:120}, alignment:AlignmentType.CENTER, children:[new TextRun({text:"Cyber-Physical Security — Course Project",font:BODY,size:22,italic:true,color:TEAL})]}),
   new Paragraph({ spacing:{before:120,after:120}, alignment:AlignmentType.CENTER, children:[new TextRun({text:"Zero-Trust Secure Remote Access Gateway for Operational Technology (OT)",font:HEAD,size:40,bold:true,color:INK})]}),
   new Paragraph({ spacing:{after:600}, alignment:AlignmentType.CENTER, children:[new TextRun({text:"A software-only cyber-physical security lab: defend \u2192 attack \u2192 fix \u2192 measure",font:BODY,size:22,italic:true,color:GREY})]}),
   new Paragraph({ spacing:{after:120}, alignment:AlignmentType.CENTER, children:[new TextRun({text:"Submitted by",font:BODY,size:20,bold:true,color:TEAL})]}),
   ...team.map(m=> new Paragraph({ spacing:{after:60}, alignment:AlignmentType.CENTER, children:[new TextRun({text:`${m[0]}   (${m[1]})`,font:BODY,size:22,color:INK})]})),
   new Paragraph({ spacing:{before:500,after:60}, alignment:AlignmentType.CENTER, children:[new TextRun({text:"Supervised by",font:BODY,size:20,bold:true,color:TEAL})]}),
-  new Paragraph({ spacing:{after:400}, alignment:AlignmentType.CENTER, children:[new TextRun({text:"[Supervisor Name]",font:BODY,size:22,color:INK})]}),
-  new Paragraph({ spacing:{after:60}, alignment:AlignmentType.CENTER, children:[new TextRun({text:"Academic Year 2025 / 2026",font:BODY,size:22,color:GREY})]}),
+  new Paragraph({ spacing:{after:400}, alignment:AlignmentType.CENTER, children:[new TextRun({text:"Prof. Ammar Ibrahim    —    Eng. Mahmoud Naqa",font:BODY,size:22,color:INK})]}),
+  new Paragraph({ spacing:{after:60}, alignment:AlignmentType.CENTER, children:[new TextRun({text:"Cyber-Physical Security Course  ·  2025 / 2026",font:BODY,size:22,color:GREY})]}),
   new Paragraph({ children:[new PageBreak()] }),
 ];
 
 // ---- Declaration ----
 const declaration = [ H1("Declaration"),
-  P("We, the undersigned, declare that this graduation project report titled \u201cZero-Trust Secure Remote Access Gateway for Operational Technology (OT)\u201d is the result of our own work, carried out under the supervision of our project supervisor. All sources used have been acknowledged and referenced. This work has not been submitted, in whole or in part, for any other degree or qualification."),
+  P("We, the undersigned, declare that this course project report titled \u201cZero-Trust Secure Remote Access Gateway for Operational Technology (OT)\u201d is the result of our own work, carried out under the supervision of our course instructors. All sources used have been acknowledged and referenced. This work has not been submitted, in whole or in part, for any other course or qualification."),
   spacer(200),
   tbl(["Name","ID","Signature"], team.map(m=>[m[0],m[1],""]), [4200,2000,3160]),
   spacer(200),
@@ -70,7 +70,7 @@ const declaration = [ H1("Declaration"),
 
 // ---- Acknowledgment ----
 const ack = [ H1("Acknowledgment"),
-  P("We would like to express our sincere gratitude to our supervisor, [Supervisor Name], for continuous guidance and support throughout this project. We also thank [University / College Name] and its faculty for providing the knowledge and environment that made this work possible. Finally, we thank our families and colleagues for their encouragement."),
+  P("We would like to express our sincere gratitude to our course instructors, Prof. Ammar Ibrahim and Eng. Mahmoud Naqa, for continuous guidance and support throughout this project. We also thank Arab Academy for Science, Technology & Maritime Transport (AAST) and its faculty for providing the knowledge and environment that made this work possible. Finally, we thank our families and colleagues for their encouragement."),
   new Paragraph({ children:[new PageBreak()] }),
 ];
 
@@ -479,4 +479,4 @@ const doc = new Document({
   }],
 });
 
-Packer.toBuffer(doc).then(b=>{ fs.writeFileSync("D:/CPS/submission/OT_Gateway_Report.docx", b); console.log("WROTE OT_Gateway_Report.docx", b.length, "bytes"); });
+Packer.toBuffer(doc).then(b=>{ fs.writeFileSync("D:/CPS/submission/OT_Gateway_Report_AAST.docx", b); console.log("WROTE OT_Gateway_Report.docx", b.length, "bytes"); });

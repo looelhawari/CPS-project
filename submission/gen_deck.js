@@ -35,7 +35,7 @@ function dot(s,x,y,d,fill,txt){
   [["0E9594",10.4],["1C7293",11.3],["F2C14E",12.2]].forEach(([c,x],i)=>{
     s.addShape(p.ShapeType.roundRect,{x,y:0.5,w:0.6,h:0.6,rectRadius:0.08,fill:{color:c,transparency:55}});
   });
-  s.addText("FINAL YEAR / GRADUATION PROJECT",{x:0.9,y:1.5,w:11.5,h:0.4,fontFace:BODY,fontSize:14,bold:true,color:GOLD,charSpacing:3,isTextBox:true,margin:0});
+  s.addText("CYBER-PHYSICAL SECURITY  ·  COURSE PROJECT",{x:0.9,y:1.5,w:11.5,h:0.4,fontFace:BODY,fontSize:14,bold:true,color:GOLD,charSpacing:3,isTextBox:true,margin:0});
   s.addText("Zero-Trust Secure Remote Access Gateway for OT",{x:0.9,y:2.0,w:11.5,h:1.6,fontFace:HEAD,fontSize:42,bold:true,color:WHITE,isTextBox:true,margin:0,lineSpacingMultiple:0.95});
   s.addText("A software-only cyber-physical security lab: defend \u2192 attack \u2192 fix \u2192 measure",{x:0.9,y:3.7,w:11.5,h:0.5,fontFace:BODY,fontSize:18,italic:true,color:ICE,isTextBox:true,margin:0});
   // team + meta
@@ -49,10 +49,15 @@ function dot(s,x,y,d,fill,txt){
     s.addText([{text:m[0]+"  ",options:{color:WHITE}},{text:"("+m[1]+")",options:{color:"9DB4CC"}}],
       {x:col,y:4.85+row*0.33,w:5.9,h:0.32,fontFace:BODY,fontSize:13,isTextBox:true,margin:0}); });
   s.addText([
-    {text:"University: ",options:{bold:true,color:GOLD}},{text:"[University / College]    ",options:{color:WHITE}},
-    {text:"Supervisor: ",options:{bold:true,color:GOLD}},{text:"[Supervisor]",options:{color:WHITE}},
-  ],{x:0.9,y:6.1,w:11.5,h:0.35,fontFace:BODY,fontSize:13,isTextBox:true,margin:0});
-  s.addText("All results in this deck reflect the actual, running implementation.",{x:0.9,y:6.75,w:11.5,h:0.35,fontFace:BODY,fontSize:12,italic:true,color:"9DB4CC",isTextBox:true,margin:0});
+    {text:"Arab Academy for Science, Technology & Maritime Transport (AAST)",options:{color:WHITE}},
+  ],{x:0.9,y:5.82,w:11.5,h:0.32,fontFace:BODY,fontSize:13,bold:true,isTextBox:true,margin:0});
+  s.addText("College of Computing and Technology  ·  Course: Cyber-Physical Security",
+    {x:0.9,y:6.15,w:11.5,h:0.32,fontFace:BODY,fontSize:12.5,color:ICE,isTextBox:true,margin:0});
+  s.addText([
+    {text:"Supervised by:  ",options:{bold:true,color:GOLD}},
+    {text:"Prof. Ammar Ibrahim    ·    Eng. Mahmoud Naqa",options:{color:WHITE}},
+  ],{x:0.9,y:6.5,w:11.5,h:0.32,fontFace:BODY,fontSize:12.5,isTextBox:true,margin:0});
+  s.addText("All results in this deck reflect the actual, running implementation.",{x:0.9,y:6.86,w:11.5,h:0.3,fontFace:BODY,fontSize:11,italic:true,color:"9DB4CC",isTextBox:true,margin:0});
 })();
 
 // =================================================================== 2 AGENDA
@@ -402,4 +407,4 @@ function dot(s,x,y,d,fill,txt){
     {x:0.9,y:4.6,w:11.5,h:0.5,fontFace:BODY,fontSize:13,color:"9DB4CC",isTextBox:true,margin:0});
 })();
 
-p.writeFile({ fileName: "D:/CPS/submission/OT_Gateway_Presentation_FINAL.pptx" }).then(f=>console.log("WROTE",f));
+p.writeFile({ fileName: "D:/CPS/submission/OT_Gateway_Presentation_AAST.pptx" }).then(f=>console.log("WROTE",f));
