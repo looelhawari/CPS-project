@@ -24,3 +24,8 @@ integration/results/*
 *.swp
 .DS_Store
 Thumbs.db
+
+# submission build artifacts
+submission/node_modules/
+submission/*.pdf
+submission/package*.json
