@@ -39,20 +39,20 @@ function dot(s,x,y,d,fill,txt){
   s.addText("Zero-Trust Secure Remote Access Gateway for OT",{x:0.9,y:2.0,w:11.5,h:1.6,fontFace:HEAD,fontSize:42,bold:true,color:WHITE,isTextBox:true,margin:0,lineSpacingMultiple:0.95});
   s.addText("A software-only cyber-physical security lab: defend \u2192 attack \u2192 fix \u2192 measure",{x:0.9,y:3.7,w:11.5,h:0.5,fontFace:BODY,fontSize:18,italic:true,color:ICE,isTextBox:true,margin:0});
   // team + meta
+  s.addText("TEAM MEMBERS",{x:0.9,y:4.5,w:11.5,h:0.3,fontFace:BODY,fontSize:12,bold:true,color:GOLD,charSpacing:2,isTextBox:true,margin:0});
+  const team=[
+    ["Ahmed Khaled Abdelhameed","231015066"],["Ali Ayman Abdelfattah","231006742"],
+    ["Kareem Hisham Wahbah","231004558"],["Raghdah Ashraf Mohamed","231004784"],
+    ["Khaled Saied Amer","231004839"],
+  ];
+  team.forEach((m,i)=>{ const col=i<3?0.9:6.9; const row=i<3?i:i-3;
+    s.addText([{text:m[0]+"  ",options:{color:WHITE}},{text:"("+m[1]+")",options:{color:"9DB4CC"}}],
+      {x:col,y:4.85+row*0.33,w:5.9,h:0.32,fontFace:BODY,fontSize:13,isTextBox:true,margin:0}); });
   s.addText([
-    {text:"Team: ",options:{bold:true,color:GOLD}},
-    {text:"[Member 1]  \u00b7  [Member 2]  \u00b7  [Member 3]  \u00b7  [Member 4]  \u00b7  [Member 5]",options:{color:WHITE}},
-  ],{x:0.9,y:4.7,w:11.5,h:0.4,fontFace:BODY,fontSize:14,isTextBox:true,margin:0});
-  s.addText([
-    {text:"University: ",options:{bold:true,color:GOLD}},{text:"[University / College]   ",options:{color:WHITE}},
-    {text:"Department: ",options:{bold:true,color:GOLD}},{text:"[Department]",options:{color:WHITE}},
-  ],{x:0.9,y:5.15,w:11.5,h:0.4,fontFace:BODY,fontSize:14,isTextBox:true,margin:0});
-  s.addText([
-    {text:"Supervisor: ",options:{bold:true,color:GOLD}},{text:"[Supervisor]   ",options:{color:WHITE}},
-    {text:"Course: ",options:{bold:true,color:GOLD}},{text:"[Course]   ",options:{color:WHITE}},
-    {text:"Year: ",options:{bold:true,color:GOLD}},{text:"2025 / 2026",options:{color:WHITE}},
-  ],{x:0.9,y:5.6,w:11.5,h:0.4,fontFace:BODY,fontSize:14,isTextBox:true,margin:0});
-  s.addText("All results in this deck reflect the actual, running implementation.",{x:0.9,y:6.5,w:11.5,h:0.4,fontFace:BODY,fontSize:12,italic:true,color:"9DB4CC",isTextBox:true,margin:0});
+    {text:"University: ",options:{bold:true,color:GOLD}},{text:"[University / College]    ",options:{color:WHITE}},
+    {text:"Supervisor: ",options:{bold:true,color:GOLD}},{text:"[Supervisor]",options:{color:WHITE}},
+  ],{x:0.9,y:6.1,w:11.5,h:0.35,fontFace:BODY,fontSize:13,isTextBox:true,margin:0});
+  s.addText("All results in this deck reflect the actual, running implementation.",{x:0.9,y:6.75,w:11.5,h:0.35,fontFace:BODY,fontSize:12,italic:true,color:"9DB4CC",isTextBox:true,margin:0});
 })();
 
 // =================================================================== 2 AGENDA
@@ -402,4 +402,4 @@ function dot(s,x,y,d,fill,txt){
     {x:0.9,y:4.6,w:11.5,h:0.5,fontFace:BODY,fontSize:13,color:"9DB4CC",isTextBox:true,margin:0});
 })();
 
-p.writeFile({ fileName: "D:/CPS/submission/OT_Gateway_Presentation.pptx" }).then(f=>console.log("WROTE",f));
+p.writeFile({ fileName: "D:/CPS/submission/OT_Gateway_Presentation_FINAL.pptx" }).then(f=>console.log("WROTE",f));
