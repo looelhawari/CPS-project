@@ -29,3 +29,7 @@ Thumbs.db
 submission/node_modules/
 submission/*.pdf
 submission/package*.json
+
+# Office temporary lock files (created while a doc is open)
+~$*
+submission/~$*
