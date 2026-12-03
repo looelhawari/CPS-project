@@ -43,8 +43,15 @@ Then open in a browser:
 |-----------|-----|---------------|
 | **Kibana** (SIEM dashboard) | <http://127.0.0.1:5601> → Dashboards → "OT Gateway — Security Monitoring" | login failures, firewall drops, JIT, cert-invalid, source health |
 | **HMI** (Node-RED tank) | <http://127.0.0.1:1880/tank> | the live tank gauge + pump/alarm (the OT process) |
-| **PLC** (tank web) | <http://127.0.0.1:8088/> | live tank level %, pump state |
+| **PLC** (tank + control) | <http://127.0.0.1:8088/> | animated tank, live level %, pump/alarm, and Pump ON/OFF/AUTO buttons |
+| **Firewall console** (admin) | <http://127.0.0.1:8090/> | live fw1/fw2 drop counters, recent blocked packets, and reversible traffic toggles |
 | **Guacamole** (alt gateway) | <http://127.0.0.1:8081/guacamole/> | the browser gateway login (TOTP enabled) |
+
+The **Firewall console** is an out-of-band admin plane: it drives nftables in fw1/fw2 through the
+Docker management API, so it has no network path into any security zone. Its toggles only add or
+remove clearly-marked `PANEL-*` rules; **"Restore secure defaults"** deletes them all and returns
+both firewalls to the frozen contract. Good live moment: flip **Modbus 502** on and show the attack
+succeed, then restore and show it blocked again — the firewall is the only thing that changed.
 
 Kibana is the headline visual. The HMI gauge is the "this is a real OT process" moment. Say:
 *"These live on the OT/DMZ networks and are not exposed to any PC — I'm viewing them from the

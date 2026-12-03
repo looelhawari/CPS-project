@@ -1,0 +1,19 @@
+# admin/compose.fwpanel.yaml (owner: M1) — Firewall Control Console (5th dashboard).
+#
+# Out-of-band ADMIN PLANE. This container has NO connection to corp/dmz/ot/mon; it
+# sits on the project's default bridge only so it can publish a localhost port. It
+# controls the firewalls through the Docker management API (the mounted socket),
+# the way a separate management network would in a real deployment — so adding it
+# does NOT create a new path between security zones.
+services:
+  fwpanel:
+    build:
+      context: ./infra/fwpanel
+    image: ot-gateway-fwpanel:latest
+    container_name: ot-gateway-fwpanel-1
+    restart: unless-stopped
+    volumes:
+      # read/write the Docker API to exec `nft` inside fw1/fw2 (admin only).
+      - /var/run/docker.sock:/var/run/docker.sock
+    ports:
+      - "127.0.0.1:8090:8090"
