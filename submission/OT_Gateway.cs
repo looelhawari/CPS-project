@@ -2,21 +2,24 @@ using System;
 using System.Diagnostics;
 using System.IO;
 
+// One-button launcher: double-click and it runs the ENTIRE demo by itself.
+//   1) starts the lab (15 containers) + host firewall rule + web viewers
+//   2) opens the 4 web apps in the browser
+//   3) runs all 11 attacks and prints the scorecard
+// No menu, no choices. Just watch.
 class Launcher
 {
     static string repo, brepo, bash;
 
     static void Main()
     {
-        Console.Title = "OT Zero-Trust Gateway - Control Panel";
+        Console.Title = "OT Zero-Trust Gateway - Running everything";
         try { Console.ForegroundColor = ConsoleColor.Cyan; } catch { }
 
         // Locate the project folder: prefer the exe's own folder, else D:\CPS.
         repo = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
         if (!File.Exists(Path.Combine(repo, "compose.yaml")))
-        {
             if (File.Exists(@"D:\CPS\compose.yaml")) repo = @"D:\CPS";
-        }
         brepo = repo.Replace('\\', '/');
 
         // Locate Git Bash.
@@ -28,80 +31,58 @@ class Launcher
         foreach (var c in cand) if (File.Exists(c)) { bash = c; break; }
         if (bash == null)
         {
-            Console.WriteLine("ERROR: Git Bash not found. Install 'Git for Windows'.");
-            Console.ReadLine(); return;
+            Console.WriteLine("ERROR: Git Bash not found. Install 'Git for Windows' and run this again.");
+            Console.Write("Press Enter to close..."); Console.ReadLine(); return;
         }
 
-        while (true)
-        {
-            Cls();
-            Console.WriteLine("============================================================");
-            Console.WriteLine("   OT ZERO-TRUST GATEWAY  -  Control Panel");
-            Console.WriteLine("   Arab Academy (AAST) - Cyber-Physical Security project");
-            Console.WriteLine("============================================================");
-            Console.WriteLine("   Project folder: " + repo);
-            Console.WriteLine();
-            Console.WriteLine("   SETUP");
-            Console.WriteLine("     1.  START the lab      (up + firewall rule + viewers)");
-            Console.WriteLine("     2.  OPEN the 4 web apps in the browser");
-            Console.WriteLine();
-            Console.WriteLine("   DEMO / ATTACKS");
-            Console.WriteLine("     3.  LIVE DEMO          (segmentation, login, modbus, score)");
-            Console.WriteLine("     4.  RUN 11 ATTACKS  +  show the mitigation for each");
-            Console.WriteLine("     5.  RUN 11 ATTACKS  ->  scorecard (results.csv)");
-            Console.WriteLine("     6.  RUN ONE ATTACK     (pick 01..11)");
-            Console.WriteLine();
-            Console.WriteLine("   PROOFS");
-            Console.WriteLine("     7.  GATE A   (firewall / segmentation proof)");
-            Console.WriteLine("     8.  GATE B   (certificate + TOTP + session reaper)");
-            Console.WriteLine();
-            Console.WriteLine("   SHUTDOWN");
-            Console.WriteLine("     9.  STOP the web viewers");
-            Console.WriteLine("    10.  STOP the lab");
-            Console.WriteLine("     0.  Exit");
-            Console.WriteLine("============================================================");
-            Console.Write("   Choose a number and press Enter:  ");
-            string ch = (Console.ReadLine() ?? "").Trim();
+        Console.WriteLine("============================================================");
+        Console.WriteLine("   OT ZERO-TRUST GATEWAY  -  running the full demo");
+        Console.WriteLine("   Arab Academy (AAST) - Cyber-Physical Security project");
+        Console.WriteLine("============================================================");
+        Console.WriteLine("   Project folder: " + repo);
+        Console.WriteLine("   Sit back - this does EVERYTHING automatically (~7-9 min).");
+        Console.WriteLine("============================================================");
+        Console.WriteLine();
 
-            switch (ch)
-            {
-                case "1":
-                    Run("echo '--- starting 15 containers (1-2 min first time) ---'; docker-compose -f compose.yaml up -d; echo '--- host firewall rule ---'; bash scripts/host_fw_setup.sh; echo '--- web viewers ---'; bash integration/view.sh; echo; echo 'LAB IS UP. Use option 2 to open the web apps.'");
-                    OpenApps();
-                    break;
-                case "2": OpenApps(); break;
-                case "3": Run("bash integration/demo.sh"); break;
-                case "4": Run("bash integration/attacks_demo.sh"); break;
-                case "5": Run("echo 'Running all 11 attacks (~5-6 min)...'; bash integration/run_all.sh; echo; echo '--- results.csv ---'; cat integration/results/latest.csv"); break;
-                case "6":
-                    Console.Write("   Which attack? (01..11):  ");
-                    string n = (Console.ReadLine() ?? "").Trim();
-                    if (n.Length == 1) n = "0" + n;
-                    if (n.Length == 2) Run("COMPOSE=docker-compose bash attacks/scenarios/" + n + "/attack.sh");
-                    break;
-                case "7": Run("docker-compose -f infra/compose.dev.yaml up -d --build; bash infra/gate_a.sh"); break;
-                case "8": Run("bash jumphost/gate_b.sh"); break;
-                case "9": Run("bash integration/view.sh stop; echo 'viewers stopped.'"); break;
-                case "10": Run("docker-compose -f compose.yaml down; bash integration/view.sh stop 2>/dev/null; echo 'lab stopped.'"); break;
-                case "0": return;
-            }
-        }
+        // STEP 1 - bring the whole lab up, firewall rule, web viewers.
+        Run("echo '[1/3] Starting the lab - 15 containers (1-2 min the first time)...'; " +
+            "docker-compose -f compose.yaml up -d; " +
+            "echo; echo '[*] Applying the host firewall rule...'; bash scripts/host_fw_setup.sh; " +
+            "echo '[*] Starting the web viewers...'; bash integration/view.sh; " +
+            "echo; echo '[*] Lab is up. Opening the 4 web apps...'");
+
+        // STEP 2 - open the 4 web apps so they are on screen during the attacks.
+        OpenApps();
+
+        // STEP 3 - run all 11 attacks and print the scorecard.
+        Run("echo '[2/3] Running all 11 attacks + detection (~5-6 min). Watch the web apps - the process stays alive...'; " +
+            "bash integration/run_all.sh; " +
+            "echo; echo '[3/3] ============== SCORECARD =============='; " +
+            "(column -s, -t integration/results/latest.csv 2>/dev/null || cat integration/results/latest.csv); " +
+            "echo; P=$(awk -F, 'NR>1 && $2==\"yes\"' integration/results/latest.csv | wc -l | tr -d ' '); " +
+            "D=$(awk -F, 'NR>1 && $3==\"yes\"' integration/results/latest.csv | wc -l | tr -d ' '); " +
+            "echo \"Prevention: $P/11    Detection: $D/11\"; " +
+            "echo; echo 'Kibana dashboard: http://127.0.0.1:5601  ->  Dashboards  ->  OT Gateway - Security Monitoring'");
+
+        Console.WriteLine();
+        Console.WriteLine("============================================================");
+        Console.WriteLine("  ALL DONE. The 4 web apps are open in your browser:");
+        Console.WriteLine("    HMI (tank gauge) http://127.0.0.1:1880/tank");
+        Console.WriteLine("    PLC (tank page)  http://127.0.0.1:8088/");
+        Console.WriteLine("    Guacamole login  http://127.0.0.1:8081/guacamole/");
+        Console.WriteLine("    Kibana dashboard http://127.0.0.1:5601");
+        Console.WriteLine("============================================================");
+        Console.Write("  Press Enter to close this window (the lab keeps running)...");
+        Console.ReadLine();
     }
-
-    static void Cls(){ try{ Console.Clear(); }catch{} }
 
     static void Run(string cmd)
     {
-        Cls();
         var psi = new ProcessStartInfo(bash,
             "-lc \"cd '" + brepo + "' && export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' && " + cmd + "\"");
         psi.UseShellExecute = false;
         try { var p = Process.Start(psi); p.WaitForExit(); }
         catch (Exception e) { Console.WriteLine("Error: " + e.Message); }
-        Console.WriteLine();
-        Console.WriteLine("------------------------------------------------------------");
-        Console.Write("Press Enter to return to the menu...");
-        Console.ReadLine();
     }
 
     static void OpenApps()
@@ -117,10 +98,5 @@ class Launcher
             try { Process.Start(new ProcessStartInfo(u) { UseShellExecute = true }); }
             catch { }
         }
-        Console.WriteLine();
-        Console.WriteLine("Opened in your browser: HMI, PLC, Guacamole, Kibana.");
-        Console.WriteLine("(If a tab fails, run option 1 first, wait ~1 min, then option 2.)");
-        Console.Write("Press Enter...");
-        Console.ReadLine();
     }
 }
