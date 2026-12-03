@@ -45,7 +45,14 @@ Then open in a browser:
 | **HMI** (Node-RED tank) | <http://127.0.0.1:1880/tank> | the live tank gauge + pump/alarm (the OT process) |
 | **PLC** (tank + control) | <http://127.0.0.1:8088/> | animated tank, live level %, pump/alarm, and Pump ON/OFF/AUTO buttons |
 | **Firewall console** (admin) | <http://127.0.0.1:8090/> | live fw1/fw2 drop counters, recent blocked packets, and reversible traffic toggles |
+| **Attack console** (demo) | <http://127.0.0.1:8095/> | the 11 attacks — each with its commands, a **Run** button, live output, and PREVENTED/SUCCEEDED |
 | **Guacamole** (alt gateway) | <http://127.0.0.1:8081/guacamole/> | the browser gateway login (TOTP enabled) |
+
+The **Attack console** is the easiest way to run attacks in front of the examiner: click **Prepare / reset**
+once, then for each attack read the card (what it does, the control, the expected detection, the ATT&CK
+codes), optionally **Show commands** to display the real `attack.sh`, and **Run attack** — the output
+streams live and ends in a green **PREVENTED** banner. It runs the exact same host-side scripts as
+`run_all.sh`. (Scenario 11 takes ~2–3 min; it waits out the JIT window.)
 
 The **Firewall console** is an out-of-band admin plane: it drives nftables in fw1/fw2 through the
 Docker management API, so it has no network path into any security zone. Its toggles only add or

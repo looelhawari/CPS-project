@@ -51,7 +51,7 @@ class Launcher
             "echo '[*] Starting the web viewers...'; bash integration/view.sh; " +
             "echo; echo '[*] Lab is up. Opening the 4 web apps...'");
 
-        // STEP 2 - open the 5 web apps so they are on screen during the attacks.
+        // STEP 2 - open the 6 web apps so they are on screen during the attacks.
         OpenApps();
 
         // STEP 3 - run all 11 attacks and print the scorecard.
@@ -66,10 +66,11 @@ class Launcher
 
         Console.WriteLine();
         Console.WriteLine("============================================================");
-        Console.WriteLine("  ALL DONE. The 5 web apps are open in your browser:");
+        Console.WriteLine("  ALL DONE. The 6 web apps are open in your browser:");
         Console.WriteLine("    HMI (tank gauge)   http://127.0.0.1:1880/tank");
         Console.WriteLine("    PLC (tank + pump)  http://127.0.0.1:8088/");
         Console.WriteLine("    Firewall console   http://127.0.0.1:8090/");
+        Console.WriteLine("    Attack console     http://127.0.0.1:8095/");
         Console.WriteLine("    Guacamole login    http://127.0.0.1:8081/guacamole/");
         Console.WriteLine("    Kibana dashboard   http://127.0.0.1:5601");
         Console.WriteLine("============================================================");
@@ -92,6 +93,7 @@ class Launcher
             "http://127.0.0.1:1880/tank",
             "http://127.0.0.1:8088/",
             "http://127.0.0.1:8090/",
+            "http://127.0.0.1:8095/",
             "http://127.0.0.1:8081/guacamole/",
             "http://127.0.0.1:5601/"
         };

@@ -34,10 +34,11 @@ echo.
 rem STEP 1 - bring the lab up + firewall rule + viewers
 "%GITBASH%" -lc "cd '%BREPO%' && export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' && echo '[1/3] Starting the lab - 15 containers (1-2 min first time)...'; docker-compose -f compose.yaml up -d; echo; echo '[*] Applying the host firewall rule...'; bash scripts/host_fw_setup.sh; echo '[*] Starting the web viewers...'; bash integration/view.sh; echo; echo '[*] Lab is up. Opening the 4 web apps...'"
 
-rem STEP 2 - open the 5 web apps
+rem STEP 2 - open the 6 web apps
 start "" "http://127.0.0.1:1880/tank"
 start "" "http://127.0.0.1:8088/"
 start "" "http://127.0.0.1:8090/"
+start "" "http://127.0.0.1:8095/"
 start "" "http://127.0.0.1:8081/guacamole/"
 start "" "http://127.0.0.1:5601/"
 
@@ -46,10 +47,11 @@ rem STEP 3 - run all 11 attacks + scorecard
 
 echo.
 echo ============================================================
-echo   ALL DONE. The 5 web apps are open in your browser:
+echo   ALL DONE. The 6 web apps are open in your browser:
 echo     HMI (tank gauge)   http://127.0.0.1:1880/tank
 echo     PLC (tank + pump)  http://127.0.0.1:8088/
 echo     Firewall console   http://127.0.0.1:8090/
+echo     Attack console     http://127.0.0.1:8095/
 echo     Guacamole login    http://127.0.0.1:8081/guacamole/
 echo     Kibana dashboard   http://127.0.0.1:5601
 echo ============================================================

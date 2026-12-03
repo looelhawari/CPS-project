@@ -10,6 +10,22 @@
 set -uo pipefail
 export MSYS_NO_PATHCONV=1
 VNET=otgw_view
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+
+# The Attack Range Console (6th dashboard) runs HOST-SIDE (python), not in a
+# container, because its CA-based scenarios spin up CA containers with host bind
+# mounts. Start/stop it here alongside the viewers.
+CONSOLE_PY="$ROOT/attacks/console/server_host.py"
+start_console(){
+  command -v powershell.exe >/dev/null 2>&1 || return 0
+  curl -s -m2 http://127.0.0.1:8095/meta >/dev/null 2>&1 && return 0   # already up
+  local win; win="$(cygpath -w "$CONSOLE_PY" 2>/dev/null || echo "$CONSOLE_PY")"
+  powershell.exe -NoProfile -Command "Start-Process pythonw -ArgumentList '$win' -WindowStyle Hidden" >/dev/null 2>&1 || true
+}
+stop_console(){
+  command -v powershell.exe >/dev/null 2>&1 || return 0
+  powershell.exe -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name='pythonw.exe'\" | Where-Object { \$_.CommandLine -like '*server_host.py*' } | ForEach-Object { Stop-Process -Id \$_.ProcessId -Force }" >/dev/null 2>&1 || true
+}
 mk(){ # name hostport targetnet targetip targetport
   docker rm -f "$1" >/dev/null 2>&1
   docker run -d --name "$1" --network "$VNET" -p "127.0.0.1:$2:$2" \
@@ -20,20 +36,23 @@ mk(){ # name hostport targetnet targetip targetport
 if [ "${1:-start}" = "stop" ]; then
   docker rm -f view-hmi view-plc view-guac >/dev/null 2>&1
   docker network rm "$VNET" >/dev/null 2>&1
-  echo "[view] relays removed"; exit 0
+  stop_console
+  echo "[view] relays removed + attack console stopped"; exit 0
 fi
 
 docker network create "$VNET" >/dev/null 2>&1 || true
 mk view-hmi  1880 ot-gateway_ot_net  10.10.3.10 1880
 mk view-plc  8088 ot-gateway_ot_net  10.10.3.20 8080
 mk view-guac 8081 ot-gateway_dmz_net 10.10.2.20 8080
+start_console
 sleep 2
 echo "============================================================"
 echo "  Open these in your browser:"
-echo "   HMI  (tank gauge)  ->  http://127.0.0.1:1880/tank"
-echo "   PLC  (tank + pump) ->  http://127.0.0.1:8088/"
-echo "   Firewall console   ->  http://127.0.0.1:8090/   (already published)"
-echo "   Guacamole (login)  ->  http://127.0.0.1:8081/guacamole/"
-echo "   Kibana (dashboard) ->  http://127.0.0.1:5601   (already published)"
+echo "   HMI  (tank gauge)   ->  http://127.0.0.1:1880/tank"
+echo "   PLC  (tank + pump)  ->  http://127.0.0.1:8088/"
+echo "   Firewall console    ->  http://127.0.0.1:8090/   (already published)"
+echo "   Attack console      ->  http://127.0.0.1:8095/   (run the 11 attacks)"
+echo "   Guacamole (login)   ->  http://127.0.0.1:8081/guacamole/"
+echo "   Kibana (dashboard)  ->  http://127.0.0.1:5601   (already published)"
 echo "============================================================"
-echo "  (run 'bash integration/view.sh stop' to remove the relays)"
+echo "  (run 'bash integration/view.sh stop' to remove the relays + console)"

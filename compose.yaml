@@ -32,6 +32,10 @@ include:
   # --- ADMIN: firewall control console (5th dashboard, out-of-band) ---
   - path: admin/compose.fwpanel.yaml
     project_directory: .
+  # NOTE: the Attack Range Console (6th dashboard) runs HOST-SIDE, not as a
+  # container: the CA-based scenarios (07/11) spin up new CA containers with a
+  # host bind mount, which can't be launched correctly from inside a container.
+  # It is started by integration/view.sh (host python) at 127.0.0.1:8095.
 
 # Four internal zones. `internal: true` => Docker adds no NAT and no outside
 # route, so the ONLY path between zones is a multi-homed firewall container.
