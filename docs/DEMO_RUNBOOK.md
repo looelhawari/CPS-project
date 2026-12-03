@@ -42,7 +42,7 @@ Then open in a browser:
 | Interface | URL | What it shows |
 |-----------|-----|---------------|
 | **Kibana** (SIEM dashboard) | <http://127.0.0.1:5601> → Dashboards → "OT Gateway — Security Monitoring" | login failures, firewall drops, JIT, cert-invalid, source health |
-| **HMI** (Node-RED tank) | <http://127.0.0.1:1880/ui> | the live tank gauge + pump/alarm (the OT process) |
+| **HMI** (Node-RED tank) | <http://127.0.0.1:1880/tank> | the live tank gauge + pump/alarm (the OT process) |
 | **PLC** (tank web) | <http://127.0.0.1:8088/> | live tank level %, pump state |
 | **Guacamole** (alt gateway) | <http://127.0.0.1:8081/guacamole/> | the browser gateway login (TOTP enabled) |
 

@@ -1,48 +1,122 @@
 [
-  { "id": "tab_ot", "type": "tab", "label": "OT Tank HMI", "disabled": false, "info": "" },
-
-  { "id": "mb", "type": "modbus-client", "name": "PLC",
-    "clienttype": "tcp", "bufferCommands": true, "stateLogEnabled": false,
-    "tcpHost": "10.10.3.20", "tcpPort": "502", "tcpType": "DEFAULT",
-    "unit_id": "1", "commandDelay": "1", "clientTimeout": "3000",
-    "reconnectOnTimeout": true, "reconnectTimeout": "2000" },
-
-  { "id": "ui_base", "type": "ui_base",
-    "theme": { "name": "theme-dark", "lightTheme": { "default": true } },
-    "site": { "name": "OT HMI", "hideToolbar": "false", "allowSwipe": "false" } },
-  { "id": "ui_tab", "type": "ui_tab", "name": "Tank", "icon": "dashboard", "order": 1 },
-  { "id": "ui_grp", "type": "ui_group", "name": "Water Tank", "tab": "ui_tab",
-    "order": 1, "disp": true, "width": "6" },
-
-  { "id": "poll_level", "type": "modbus-read", "name": "level",
-    "topic": "", "showStatusActivities": false, "logIOActivities": false,
-    "showErrors": true, "unitid": "1", "dataType": "HoldingRegister",
-    "adr": "0", "quantity": "1", "rate": "1", "rateUnit": "s",
-    "delayOnStart": false, "startDelayTime": "", "server": "mb",
-    "wires": [ ["scale"], [] ] },
-
-  { "id": "scale", "type": "function", "name": "/100",
-    "func": "msg.payload = (Array.isArray(msg.payload) ? msg.payload[0] : msg.payload) / 100;\nreturn msg;",
-    "outputs": 1, "noerr": 0, "wires": [ ["gauge"] ] },
-
-  { "id": "gauge", "type": "ui_gauge", "name": "Tank level", "group": "ui_grp",
-    "order": 1, "width": "6", "height": "4", "gtype": "gage",
-    "title": "Tank level", "label": "%", "format": "{{value}}%",
-    "min": 0, "max": 100, "colors": ["#00b500", "#e6e600", "#ca3838"],
-    "seg1": "40", "seg2": "80", "wires": [] },
-
-  { "id": "poll_pump", "type": "modbus-read", "name": "pump",
-    "topic": "", "showStatusActivities": false, "logIOActivities": false,
-    "showErrors": true, "unitid": "1", "dataType": "Coil",
-    "adr": "0", "quantity": "2", "rate": "1", "rateUnit": "s",
-    "delayOnStart": false, "startDelayTime": "", "server": "mb",
-    "wires": [ ["pumptxt"], [] ] },
-
-  { "id": "pumptxt", "type": "function", "name": "pump state",
-    "func": "var on = Array.isArray(msg.payload) ? msg.payload[0] : msg.payload;\nmsg.payload = on ? 'PUMP ON' : 'pump off';\nreturn msg;",
-    "outputs": 1, "noerr": 0, "wires": [ ["led"] ] },
-
-  { "id": "led", "type": "ui_text", "name": "Pump", "group": "ui_grp",
-    "order": 2, "width": "6", "height": "1", "label": "Pump",
-    "format": "{{msg.payload}}", "layout": "row-spread", "wires": [] }
+ {
+  "id": "tab",
+  "type": "tab",
+  "label": "OT HMI",
+  "disabled": false,
+  "info": ""
+ },
+ {
+  "id": "in_page",
+  "type": "http in",
+  "z": "tab",
+  "name": "GET /tank",
+  "url": "/tank",
+  "method": "get",
+  "upload": false,
+  "x": 120,
+  "y": 60,
+  "wires": [
+   [
+    "tpl"
+   ]
+  ]
+ },
+ {
+  "id": "tpl",
+  "type": "template",
+  "z": "tab",
+  "name": "HMI page",
+  "field": "payload",
+  "fieldType": "msg",
+  "format": "handlebars",
+  "syntax": "plain",
+  "template": "<!doctype html>\n<html><head><meta charset=\"utf-8\"><title>OT HMI - Water Tank</title>\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<style>\n body{font-family:Segoe UI,Helvetica,Arial,sans-serif;background:#eef4fa;margin:0;color:#0c1b2e}\n .bar{background:#0f2a4a;color:#fff;padding:14px 26px;font-size:20px;font-weight:600;letter-spacing:.5px}\n .bar small{color:#7fb0d6;font-weight:400;font-size:13px}\n .wrap{display:flex;gap:40px;align-items:center;justify-content:center;padding:40px}\n .card{background:#fff;border:1px solid #d7e3f0;border-radius:12px;padding:24px 30px;box-shadow:0 4px 14px rgba(20,40,70,.08)}\n .stat{font-size:64px;font-weight:700;color:#1c7293;line-height:1}\n .lbl{color:#5e7693;font-size:14px;margin-top:4px}\n .row{margin:14px 0}\n .pill{display:inline-block;padding:4px 14px;border-radius:20px;font-weight:600;font-size:15px}\n</style></head>\n<body>\n <div class=\"bar\">OT HMI &nbsp;&middot;&nbsp; Water Tank &nbsp; <small>live from PLC over the OT network (Modbus/HTTP)</small></div>\n <div class=\"wrap\">\n  <div class=\"card\" style=\"text-align:center\">\n   <svg width=\"150\" height=\"280\" viewBox=\"0 0 150 280\">\n     <rect x=\"25\" y=\"15\" width=\"100\" height=\"250\" rx=\"8\" fill=\"#f3f7fc\" stroke=\"#1c7293\" stroke-width=\"3\"/>\n     <rect id=\"fill\" x=\"28\" y=\"262\" width=\"94\" height=\"0\" fill=\"#1c7293\" opacity=\"0.85\"/>\n     <line x1=\"25\" y1=\"115\" x2=\"125\" y2=\"115\" stroke=\"#cfdae6\" stroke-dasharray=\"4\"/>\n     <line x1=\"25\" y1=\"65\"  x2=\"125\" y2=\"65\"  stroke=\"#f0c\" stroke=\"#e06\" stroke-dasharray=\"4\" opacity=\".4\"/>\n     <text x=\"130\" y=\"68\" font-size=\"10\" fill=\"#c33\">90%</text>\n     <text x=\"130\" y=\"118\" font-size=\"10\" fill=\"#8aa\">80%</text>\n   </svg>\n  </div>\n  <div class=\"card\">\n   <div class=\"stat\" id=\"lvl\">--%</div><div class=\"lbl\">Tank level</div>\n   <div class=\"row\">Pump: <span class=\"pill\" id=\"pump\" style=\"background:#eef;color:#888\">--</span></div>\n   <div class=\"row\">Hi-alarm: <span class=\"pill\" id=\"alarm\" style=\"background:#eef;color:#888\">--</span></div>\n   <div class=\"lbl\" id=\"ts\">connecting...</div>\n  </div>\n </div>\n <script>\n async function tick(){\n   try{\n     const r=await fetch('/level'); const d=await r.json();\n     document.getElementById('lvl').textContent=d.level.toFixed(1)+'%';\n     var h=d.level/100*250; var f=document.getElementById('fill');\n     f.setAttribute('height',h); f.setAttribute('y',262-h);\n     f.setAttribute('fill', d.level>90?'#ca3838':(d.level<40?'#e6a100':'#1c7293'));\n     var pu=(''+d.pump).toUpperCase(); var pe=document.getElementById('pump');\n     pe.textContent=pu; var on=pu.indexOf('ON')>=0;\n     pe.style.background=on?'#e3f6ec':'#eef'; pe.style.color=on?'#1e9e57':'#888';\n     var ae=document.getElementById('alarm'); var al=(''+d.alarm).toLowerCase()=='true';\n     ae.textContent=d.alarm; ae.style.background=al?'#fdeaea':'#eef'; ae.style.color=al?'#c33':'#888';\n     document.getElementById('ts').textContent='updated '+new Date().toLocaleTimeString();\n   }catch(e){ document.getElementById('ts').textContent='PLC unreachable'; }\n }\n setInterval(tick,1000); tick();\n </script>\n</body></html>",
+  "output": "str",
+  "x": 320,
+  "y": 60,
+  "wires": [
+   [
+    "resp1"
+   ]
+  ]
+ },
+ {
+  "id": "resp1",
+  "type": "http response",
+  "z": "tab",
+  "name": "",
+  "statusCode": "200",
+  "headers": {
+   "content-type": "text/html; charset=utf-8"
+  },
+  "x": 520,
+  "y": 60,
+  "wires": []
+ },
+ {
+  "id": "in_lvl",
+  "type": "http in",
+  "z": "tab",
+  "name": "GET /level",
+  "url": "/level",
+  "method": "get",
+  "upload": false,
+  "x": 120,
+  "y": 140,
+  "wires": [
+   [
+    "getplc"
+   ]
+  ]
+ },
+ {
+  "id": "getplc",
+  "type": "http request",
+  "z": "tab",
+  "name": "poll PLC :8080",
+  "method": "GET",
+  "ret": "txt",
+  "paytoqs": "ignore",
+  "url": "http://10.10.3.20:8080/",
+  "tls": "",
+  "persist": false,
+  "proxy": "",
+  "x": 330,
+  "y": 140,
+  "wires": [
+   [
+    "parse"
+   ]
+  ]
+ },
+ {
+  "id": "parse",
+  "type": "function",
+  "z": "tab",
+  "name": "parse",
+  "func": "var t=msg.payload||'';var m=t.match(/level:\\s*([0-9.]+)/i);var p=t.match(/pump:\\s*(ON|on|off)/i);var a=t.match(/hi_alarm:\\s*(True|False)/i);msg.payload=JSON.stringify({level:m?parseFloat(m[1]):0,pump:p?p[1]:'?',alarm:a?a[1]:'?'});return msg;",
+  "outputs": 1,
+  "noerr": 0,
+  "x": 540,
+  "y": 140,
+  "wires": [
+   [
+    "resp2"
+   ]
+  ]
+ },
+ {
+  "id": "resp2",
+  "type": "http response",
+  "z": "tab",
+  "name": "",
+  "statusCode": "200",
+  "headers": {
+   "content-type": "application/json"
+  },
+  "x": 720,
+  "y": 140,
+  "wires": []
+ }
 ]
