@@ -1,3 +1,12 @@
+(* ===================================================================== *)
+(* RETIRED — LEGACY REFERENCE ONLY (owner of retirement: WS5).            *)
+(* The water-tank process is NOT the protected environment any more. It   *)
+(* was replaced in place by the railway Signalling Equipment Controller   *)
+(* (SEC) in the `plc` slot (10.10.3.20:8080); see RAILWAY_CONTRACT.md §2   *)
+(* and docs/RAILWAY_SIMULATION_DESIGN.md. Kept only as implementation      *)
+(* history of the earlier OT demonstrator; it is no longer on the live     *)
+(* path once WS2 switches the plc image to the SEC runtime.                *)
+(* ===================================================================== *)
 (* infra/plc/tank.st — IEC 61131-3 Structured Text (owner: M1) *)
 (* A simulated water tank with safe set-points. Hysteresis control, and a HARD
    clamp 0-100% so no attack can push the process out of range: even a malicious

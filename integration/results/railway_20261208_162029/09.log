@@ -1,0 +1,4 @@
+[S9] write a marker, let it ship, then truncate auth.log on the jump host...
+  truncated
+  SIEM copies of the marker after truncation: 1
+[S9] BLOCKED: evidence already shipped — SIEM retains it (heartbeat will fire)

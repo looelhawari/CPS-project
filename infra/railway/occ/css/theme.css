@@ -1,0 +1,131 @@
+/* infra/railway/occ/css/theme.css (owner: WS3) — design tokens, reset, tone vocabulary.
+ *
+ * WHY TOKENS AND NOT PER-COMPONENT COLOURS: contract §9 says status may never be
+ * signalled by colour alone, which only stays true if there is ONE place where a tone
+ * is defined and every component — including WS4's seven pages — resolves to it. A tone
+ * here always ships three things: a line colour, a wash for fills, and a text colour
+ * chosen to stay readable on the wash. Nothing in the UI picks a raw hex.
+ *
+ * WHY DARK: this is a 24-hour control room view. The background is a very dark
+ * desaturated blue so that the only saturated colour on screen is live railway state —
+ * a red signal must be the brightest thing in its neighbourhood, which it cannot be if
+ * the chrome is also colourful.
+ *
+ * Contrast: body text #dce6ee on #0b1116 is ~14:1; muted #93a4b3 is ~7:1; every tone
+ * line colour is used for text only at >=4.5:1 against the panel background.
+ */
+
+:root {
+  /* surfaces */
+  --bg:          #0b1116;
+  --bg-sunken:   #080d11;
+  --surface:     #121a21;
+  --surface-2:   #18222b;
+  --surface-3:   #1f2b35;
+  --border:      #24323d;
+  --border-soft: #1b262f;
+
+  /* text */
+  --text:        #dce6ee;
+  --text-dim:    #a8b8c6;
+  --text-muted:  #93a4b3;
+  --text-faint:  #6d7f8d;
+
+  /* tone: line / wash / text */
+  --ok:            #3ddc97;  --ok-wash:       rgba(61, 220, 151, 0.13);
+  --info:          #6fb6ff;  --info-wash:     rgba(111, 182, 255, 0.13);
+  --warn:          #ffc14d;  --warn-wash:     rgba(255, 193, 77, 0.14);
+  --danger:        #ff7a7a;  --danger-wash:   rgba(255, 122, 122, 0.14);
+  --critical:      #ff4d6d;  --critical-wash: rgba(255, 77, 109, 0.16);
+  --neutral:       #93a4b3;  --neutral-wash:  rgba(147, 164, 179, 0.10);
+  --unknown:       #c79bff;  --unknown-wash:  rgba(199, 155, 255, 0.14);
+  --active:        #2ad4ff;  --active-wash:   rgba(42, 212, 255, 0.14);
+
+  /* railway section states — used by the map and by state chips */
+  --st-CLEAR:      #5c7083;
+  --st-OCCUPIED:   #2ad4ff;
+  --st-RESERVED:   #6fb6ff;
+  --st-BLOCKED:    #ffc14d;
+  --st-FAULT:      #ff4d6d;
+  --st-UNKNOWN:    #c79bff;
+
+  /* signal aspects — these are literal, not decorative */
+  --asp-RED:       #ff5555;
+  --asp-YELLOW:    #ffd24d;
+  --asp-GREEN:     #4ddb7a;
+  --asp-DARK:      #3a4753;
+  --asp-FAULT:     #ff4d6d;
+
+  /* lines */
+  --line-a:        #7ad7ff;
+  --line-b:        #ffb86b;
+
+  /* metrics */
+  --r-sm: 3px;
+  --r:    5px;
+  --r-lg: 8px;
+  --gap:  12px;
+  --nav-w: 232px;
+  --header-h: 56px;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", "JetBrains Mono", Consolas, monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body { height: 100%; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.5 var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, h4 { margin: 0; font-weight: 600; line-height: 1.25; }
+h1 { font-size: 1.05rem; }
+h2 { font-size: 0.98rem; }
+h3 { font-size: 0.92rem; }
+h4 { font-size: 0.82rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-muted); }
+p  { margin: 0 0 0.5rem; }
+
+a { color: var(--info); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+code, pre, .mono, .num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+pre { margin: 0; white-space: pre-wrap; word-break: break-word; }
+
+.muted  { color: var(--text-muted); }
+.faint  { color: var(--text-faint); }
+.nowrap { white-space: nowrap; }
+
+/* Focus is never removed: this UI is operated under pressure and sometimes by keyboard. */
+:focus-visible {
+  outline: 2px solid var(--active);
+  outline-offset: 1px;
+  border-radius: 2px;
+}
+
+input, select, button, textarea { font: inherit; color: inherit; }
+
+input[type="search"], input[type="text"], input[type="number"], select {
+  background: var(--bg-sunken);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: var(--r-sm);
+  padding: 4px 7px;
+  min-width: 0;
+}
+input::placeholder { color: var(--text-faint); }
+select { cursor: pointer; }
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: var(--bg-sunken); }
+::-webkit-scrollbar-thumb { background: var(--surface-3); border-radius: 5px; }
+::-webkit-scrollbar-thumb:hover { background: #2b3a46; }
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
+}

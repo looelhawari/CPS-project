@@ -1,0 +1,7 @@
+scenario,category,op_command_rejected,invariant,detected,ttd_seconds
+12,both,yes,-,yes,17
+13,both,yes,-,yes,14
+14,both,yes,-,yes,16
+16,both,yes,-,yes,54
+17,safety,yes,-,yes,29
+18,safety,yes,-,yes,31

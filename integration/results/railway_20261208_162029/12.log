@@ -1,0 +1,6 @@
+[S12] (network layer) POST a signal aspect straight from corp -> SEC :8080 ...
+  network decision: corp->SEC direct = 000  (000/timeout = dropped at fw, FW-DROP logged)
+[S12] (application layer) tunnel in as vendor1 (viewer role) and POST the aspect ...
+cut: /ca-pub/host_ca.pub: No such file or directory
+  application decision: SEC verdict for viewer = 000  (403 = role refused and audited, I9)
+[S12] BLOCKED: signal command refused at BOTH layers (fw drop at the network; 403/I9 at the SEC app)

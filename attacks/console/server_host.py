@@ -6,6 +6,7 @@
 # launched correctly from inside a container. This serves the console page, lists
 # the 11 scenarios, shows each one's real commands, runs it through Git Bash exactly
 # like run_all.sh / demo.sh, streams the output, and reports PREVENTED / SUCCEEDED.
+# Lists all 18 scenarios (1-11 gateway/identity, 12-18 railway OT).
 #
 # Started by integration/view.sh (pythonw, hidden) and opened at http://127.0.0.1:8095.
 import json, os, re, subprocess, threading, http.server, socketserver
@@ -91,6 +92,41 @@ META = [
   "control":"A session reaper tears the tunnel down within ~60 s of expiry.",
   "detection":"JIT-REVOKE \u2026 reason=window_ended.",
   "mitre":["T0886"]},
+ {"id":"12","title":"Unauthorised signal command",
+  "what":"POST /api/v1/signals/{id}/aspect — from corp, and as a role that may not command.",
+  "control":"Network: corp has no route to the SEC API (fw drop). Application: the SEC refuses a role that may not command (403/I9, audited). The X-OT-Role check is an app-layer sim control, NOT the boundary.",
+  "detection":"RAILCMD unauthorised railway command (authz_denied, status 403); S01 FW-DROP for a direct corp attempt.",
+  "mitre":["T0855","T0831"]},
+ {"id":"13","title":"Unauthorised route reservation",
+  "what":"POST /api/v1/routes/request — a viewer is refused (403/I9); a permitted-but-unsafe request is refused by the interlocking with an invariant ID (409).",
+  "control":"Two distinct refusals: 403 = who you are (authorisation); 409 + invariant = what you asked for (safety, e.g. I3 section occupied).",
+  "detection":"RAILCMD (authz_denied 403) and RAILILK interlocking rejection (safety_decision REJECTED / safety_refusal).",
+  "mitre":["T0855","T0804"]},
+ {"id":"14","title":"Unauthorised switch command",
+  "what":"POST /api/v1/points/{id}/position, including one the interlocking refuses with I5.",
+  "control":"A viewer is refused 403 (I9); an operator moving a LOCKED_BY_ROUTE / occupied-protected point is refused 409 naming I5 — never a silent move.",
+  "detection":"RAILILK interlocking rejection (I5, safety_refusal); RAILCMD (authz_denied 403).",
+  "mitre":["T0855","T0836"]},
+ {"id":"15","title":"Access to the Interlocking Service",
+  "what":"Prove vendor1 and operator1 cannot tunnel to 10.10.3.40:8080 (PermitOpen refusal), corp cannot reach it at all (fw drop), and engineer1 can.",
+  "control":"The one additive change: one fw2 rule for .40 from the jump host + 10.10.3.40:8080 on engineer1's PermitOpen only. The authorisation difference is real, not cosmetic.",
+  "detection":"S01 FW2-DROP (corp->.40) and S04 forward denied (operator1/vendor1 PermitOpen refusal).",
+  "mitre":["T0886","T0859"]},
+ {"id":"16","title":"Unauthorised engineering-workstation access",
+  "what":"A non-engineer tries an engineer-only SEC function (POST /api/v1/simulation/control); the engineer path is shown to work.",
+  "control":"Network: corp cannot reach the control endpoints (fw drop). Application: a viewer/operator is refused 403 (I9); engineer1 + engineer role is allowed — a real boundary, not a blanket block.",
+  "detection":"RAILCMD unauthorised railway command (authz_denied 403 on an engineer-only path).",
+  "mitre":["T0859","T0855"]},
+ {"id":"17","title":"Manipulated / inconsistent telemetry (I7)",
+  "what":"Inject contradictory sensor state so a section reads UNKNOWN, then try to pull a proceed aspect over it.",
+  "control":"The simulator never reads UNKNOWN (or stale) state as CLEAR: the GREEN aspect is refused (I7, and I4 needs the section ahead CLEAR).",
+  "detection":"RAILILK interlocking rejection (safety_decision REJECTED / safety_refusal, I7/I4).",
+  "mitre":["T0832","T0856"]},
+ {"id":"18","title":"Railway comms loss / monitoring failure (I8)",
+  "what":"Drive a train into COMMS_LOSS; show the movement goes to its most restrictive state, and a silent SEC source raises the SIEM heartbeat.",
+  "control":"Loss of comms drives train -> COMMUNICATION_LOST and protecting signals -> RED/DARK (I8), never permissive. A silent source is detected, not assumed healthy.",
+  "detection":"RAILHB railway source silent (flatline on fields.source_id:railway).",
+  "mitre":["T0815","T0826","T0881"]},
 ]
 IDS = {m["id"] for m in META}
 
@@ -142,7 +178,7 @@ font:12.5px/1.5 Consolas,monospace;color:#cfe0ee;max-height:360px;margin:12px 0 
 .res.run{background:rgba(230,161,0,.12);color:var(--amb);border:1px solid rgba(230,161,0,.35)}
 </style></head><body><div class="wrap">
 <h1>OT Attack Range \u2014 Live Console</h1>
-<p class="sub">11 standard attacks against the zero-trust gateway. For each: what it does, the control that stops it, the expected detection, the real commands, and a button to run it live.</p>
+<p class="sub">18 attacks against the railway zero-trust gateway: 1–11 target the gateway/identity plane, 12–18 the railway OT (SEC on plc:8080, interlocking on rail-ilk:8080). Each: what it does, the control that stops it, the expected detection, the real commands, and a button to run it live.</p>
 <div class="bar">
   <button class="prep" onclick="prep()">\u2699\ufe0f Prepare / reset</button>
   <span class="foot">clears any fail2ban ban from an earlier run and re-issues fresh certificates \u2014 run once before a demo.</span>

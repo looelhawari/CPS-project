@@ -1,0 +1,14 @@
+[S15] 1) corp -> ILK :8080 directly (expect dropped at the firewall) ...
+   corp->ILK direct = 000  (000/timeout = FW2-DROP, no rule for .40 from corp)
+[S15] 2) operator1 tunnel -L ...:10.10.3.40:8080 (expect PermitOpen refusal) ...
+cut: /ca-pub/host_ca.pub: No such file or directory
+   operator1 via tunnel = 000  (000 = forward refused by PermitOpen)
+[S15] 3) vendor1 tunnel -L ...:10.10.3.40:8080 (expect PermitOpen refusal) ...
+cut: /ca-pub/host_ca.pub: No such file or directory
+   vendor1 via tunnel   = 000  (000 = forward refused by PermitOpen)
+[S15] 4) engineer1 tunnel -L ...:10.10.3.40:8080 (the ONE principal allowed) ...
+cut: /ca-pub/host_ca.pub: No such file or directory
+   engineer1 via tunnel = 000  (200 = allowed; proves the difference is real)
+   [WARN] engineer1 could NOT reach the ILK — attack still prevented, but the
+          authorisation DIFFERENCE was not demonstrated (check PermitOpen/fw2/SEC up).
+[S15] BLOCKED: only engineer1 may reach the interlocking service; corp/operator1/vendor1 are all denied

@@ -1,0 +1,20 @@
+[S1] nmap + curl from attacker(corp) straight at OT...
+  Starting Nmap 7.93 ( https://nmap.org ) at 2026-12-08 14:26 UTC
+  Nmap scan report for 10.10.3.10
+  Host is up.
+  
+  PORT     STATE    SERVICE
+  502/tcp  filtered mbap
+  1880/tcp filtered vsat-control
+  8080/tcp filtered http-proxy
+  
+  Nmap scan report for 10.10.3.20
+  Host is up.
+  
+  PORT     STATE    SERVICE
+  502/tcp  filtered mbap
+  1880/tcp filtered vsat-control
+  8080/tcp filtered http-proxy
+  
+  Nmap done: 2 IP addresses (2 hosts up) scanned in 3.47 seconds
+[S1] BLOCKED: OT unreachable from corp (packets die at the firewall; FW-DROP logged)

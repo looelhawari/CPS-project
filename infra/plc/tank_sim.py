@@ -1,4 +1,12 @@
 #!/usr/bin/env python3
+# ===================================================================
+# RETIRED — LEGACY REFERENCE ONLY (owner of retirement: WS5).
+# The water-tank runtime is NOT the protected environment any more. The
+# `plc` slot (10.10.3.20:8080) now hosts the railway Signalling Equipment
+# Controller (SEC); see RAILWAY_CONTRACT.md §2 and the docs. This file is
+# kept only as implementation history of the earlier OT demonstrator and is
+# removed from the live path when WS2 switches the plc image to the SEC.
+# ===================================================================
 # infra/plc/tank_sim.py (owner: M1) — runtime for the tank PLC.
 #
 # This executes the EXACT control logic of tank.st (kept alongside as the

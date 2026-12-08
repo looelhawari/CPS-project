@@ -59,5 +59,6 @@ services:
       - log_fw1:/logs/fw1:ro
       - log_fw2:/logs/fw2:ro
       - log_guac:/logs/guacamole:ro
+      - log_railway:/logs/railway:ro          # SEC railway.jsonl (OT), read-only
     depends_on: [logstash]
     networks: { mon_net: { ipv4_address: 10.10.9.20 } }

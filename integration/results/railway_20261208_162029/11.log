@@ -1,0 +1,6 @@
+[S11] grant vendor1 a 1-minute window, open a tunnel, idle past expiry...
+cut: /ca-pub/host_ca.pub: No such file or directory
+  vendor1 sessions right after login: 0
+  waiting ~130s for window expiry + reaper...
+  vendor1 sessions after window: 0
+[S11] BLOCKED: reaper tore the tunnel down after expiry (JIT-REVOKE window_ended)

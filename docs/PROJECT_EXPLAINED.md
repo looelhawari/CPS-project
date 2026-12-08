@@ -1,21 +1,36 @@
 # The Whole Project, Explained — team study guide
 
 Read this once and you can defend any part of the project. It covers the idea, why it
-matters, every concept, the architecture, how traffic flows, the 11 attacks, the detection
-pipeline, the cycles, the standards, and a big Q&A. Keep `docs/CONTRACT.md` (the frozen
-facts) and `docs/STATUS.md` (the results) open beside it.
+matters, every concept, the architecture, how traffic flows, the 18 attacks, the detection
+pipeline, the cycles, the standards, and a big Q&A. Keep `docs/RAILWAY_CONTRACT.md` (the
+frozen facts) and `docs/STATUS.md` (the status) open beside it.
+
+> **Protected environment: a simulated railway.** The OT we defend is a railway
+> signalling system — an Operations Control Center (**OCC**), a Signalling Equipment
+> Controller (**SEC**) and a read-only **Interlocking Monitoring Service** — in the
+> reused OT slots `10.10.3.10/.20/.40`. Earlier versions of this guide described a
+> **water-tank** PLC/HMI; that is now **legacy implementation history** (retired —
+> see `docs/RAILWAY_SIMULATION_DESIGN.md` §5). Where a section below still says
+> "tank"/"Node-RED"/"Modbus", read it as the legacy demonstrator; the railway
+> equivalent is OCC (hmi:1880), SEC (plc:8080, HTTP/JSON, **no Modbus**) and the
+> interlocking service (rail-ilk:8080). Defence is now **two layers** — the
+> zero-trust gateway (security) and the interlocking engine (safety) — scored
+> separately. No SIL/ETCS/CBTC or safety-certification claim is made.
 
 ---
 
 ## 1. The idea in one paragraph
 
-Industrial plants (power, water, factories) run **OT** — Operational Technology: PLCs, HMIs,
-sensors. Engineers and outside vendors need **remote access** to it. That remote access is the
-**#1 way attackers get into OT**. We built the single, locked-down **doorway** between the
-corporate IT network and a simulated OT network: a **Zero-Trust Secure Remote Access Gateway**.
-Everything runs in Docker — no hardware. Then we **attacked our own gateway** with 11 standard
-attacks and **hardened it until each attack both fails and is detected**. It's a
-**defend → attack → fix → measure** project.
+Critical infrastructure (power, water, **railways**) runs **OT** — Operational Technology. A
+railway's signalling, interlocking and control room are high-consequence OT. Engineers and
+outside vendors need **remote access** to it, and that remote access is the **#1 way attackers
+get into OT**. We built the single, locked-down **doorway** between the corporate IT network
+and a **simulated railway OT network**: a **Zero-Trust Secure Remote Access Gateway**.
+Everything runs in Docker — no hardware. Then we **attacked our own gateway** with **18**
+standard attacks and **hardened it until each attack both fails and is detected**, while a
+second layer — the **interlocking engine** — refuses any *unsafe* railway command. It's a
+**defend → attack → fix → measure** project, motivated by the recognised ENISA railway risk
+scenario (not a claimed historical catastrophe — see `docs/FULL_REPORT.md`).
 
 **Analogy:** think of OT as a bank vault. Instead of letting staff walk in from the street, we
 force everyone through **one guarded airlock** (the jump host): you must show a **signed ID
@@ -47,9 +62,12 @@ that the attacker can't reach. We then sent 11 "burglars" at it and proved they 
 | Term | What it means here |
 |------|--------------------|
 | **OT / ICS** | Operational Technology / Industrial Control Systems — the PLC + HMI. |
-| **PLC** | Programmable Logic Controller — the device that runs the physical process (our water-tank program). Speaks **Modbus** on TCP port **502**. |
-| **HMI** | Human-Machine Interface — the operator's screen (our Node-RED dashboard on **1880**). |
-| **Modbus** | 1979 industrial protocol: no authentication, no encryption. If you can reach port 502, you can read/write the process. So it must **never** be reachable from outside OT. |
+| **SEC** | Signalling Equipment Controller — the authoritative tick-based simulation engine + REST/SSE API on `plc:8080` (HTTP/JSON, Python stdlib). *Legacy: this slot was the water-tank PLC on Modbus 502.* |
+| **OCC** | Operations Control Center — the operator's control-room UI on `hmi:1880` (static pages + `/api` proxy). *Legacy: a Node-RED dashboard.* |
+| **Interlocking** | The **safety authority**: refuses unsafe movements with a named invariant **I1–I9** and a verdict object. A read-only **Interlocking Monitoring Service** mirrors it on `rail-ilk:8080` (engineer1 only). |
+| **Invariant (I1–I9)** | A safety rule the interlocking enforces (e.g. I3 no route over an occupied section; I5 no point move while locked; I7 UNKNOWN never read as CLEAR; I8 comms loss → restrictive). |
+| **Modbus** | 1979 industrial protocol with no auth/encryption. It is **used nowhere** in the railway OT (the SEC speaks HTTP), so fw2 still drops any 502 — scenario 8. *Legacy: the tank spoke Modbus 502.* |
+| **X-OT-Role** | The SEC's application-layer least-privilege header (viewer/operator/engineer). An **in-app simulation control, NOT the security boundary** — the gateway is. |
 | **Purdue model** | Layered OT reference model. The jump host sits at **Level 3.5** — the IT/OT boundary (the DMZ). |
 | **Zero Trust (NIST 800-207)** | "Never trust, always verify." No trust from network *location*; access is **per-user, per-resource, time-limited, verified every session, and monitored**. |
 | **Jump host / bastion** | The single intermediate box you must log into first; it's the only path into OT. |
@@ -155,7 +173,13 @@ allowed port**, and it's all **recorded**. Reaching OT any other way is dropped 
 
 ---
 
-## 7. The 11 attacks (the test matrix — the heart of the evaluation)
+## 7. The 18 attacks (the test matrix — the heart of the evaluation)
+
+Scenarios **1–11** test the gateway/identity plane (mechanics unchanged; only the
+asset names were reworded to OCC/SEC). Scenarios **12–18** test the railway OT at
+**two layers**: the gateway refusal (network/identity) *and* the interlocking refusal
+(safety invariant). The two are scored on **separate** scorecards. Full table:
+`docs/ATTACK_MAP.md`. (The legacy table below lists the original 11.)
 
 Each attack runs **before** (against a deliberately weak target: password SSH, all forwarding
 on) where it **succeeds**, and **after** (against the hardened gateway) where it's **blocked and
@@ -314,7 +338,7 @@ Docker's `internal` isolation actually drops cross-zone packets before they reac
 so we add one `DOCKER-USER` host rule to let traffic *reach* the firewalls (which still enforce
 and log everything). It's documented.
 
-**"How do you measure success?"** 11 attacks, prevention + detection scored separately, plus
+**"How do you measure success?"** 18 attacks, prevention + detection scored separately on two scorecards (security vs. operational safety), plus
 detection coverage, mean time to detect, and false alarms during normal use (`results.csv`).
 
 **"Can 5 people really work in parallel?"** Yes — frozen contracts on day 1, a stand-in for every
@@ -347,7 +371,7 @@ dependency, and one integration session a week; each folder has its own dev benc
 - `docs/PLAYBOOK_INFRA.md` / `PLAYBOOK_OFFENSE.md` — the *why* behind each config/command.
 - `docs/THREAT_MODEL_STRIDE.md`, `NIST_800-207_MAPPING.md`, `TRACEABILITY.md` — governance.
 - `attacks/scenarios/NN/` — each attack's script + expected result.
-- `monitoring/elk/` — the pipeline + the 11 detection rules.
+- `monitoring/elk/` — the pipeline + the detection rules (11 gateway + 3 railway: RAILCMD/RAILILK/RAILHB).
 
 **Golden rule for the viva:** every line is commented and has a *why*. "Claude wrote it" is not
 an answer — read the `# Why` note next to it and you can explain it.

@@ -1,0 +1,8 @@
+[S8] (shell on jump host) try Modbus 502 at the SEC slot (.20) + recon tools...
+  modbus: BLOCKED502
+  pymodbus: Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+ModuleNotFoundError: No module named 'pymodbus'
+NO-PYMODBUS
+  tools: NO-RECON-TOOLS
+[S8] BLOCKED: Modbus 502 blocked by fw2; no recon tools on the jump host

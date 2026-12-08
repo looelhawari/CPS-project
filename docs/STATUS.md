@@ -1,12 +1,32 @@
 # STATUS — build & acceptance
 
 **Repo:** https://github.com/looelhawari/CPS-project · **Host:** Windows 11 + Docker Desktop
-29.4.1 (WSL2, 8 CPU / ~8 GB RAM). **Date:** 2026-11-29.
+29.4.1 (WSL2, 8 CPU / ~8 GB RAM).
 
-**All three gates pass on this host.** The full lab (15 containers) was brought up and the
-11-scenario acceptance run executed end to end.
+## Railway migration status (current)
 
-## Acceptance results (GATE C — `integration/run_all.sh final`)
+The project migrated from the water-tank OT demonstrator to a **simulated railway**
+(OCC + SEC + interlocking in the reused OT slots). WS5's railway changeset — the
+one additive firewall/`PermitOpen` rule, the compose wiring for the three OT
+services, attack scenarios **1–18**, the railway SIEM path, the integration drivers
+and the docs — has passed **static verification** (`bash -n`, `py_compile`,
+`docker-compose config` exit 0, YAML parse; `nft -c` not run, tool absent). See
+`docs/TESTING_REPORT.md` for pasted output.
+
+> **The 18-scenario end-to-end acceptance run is NOT YET EXECUTED** for the railway
+> lab: the WS1–WS4 OT service images were being delivered concurrently and the full
+> lab was not brought up in this changeset. When run, `integration/run_all.sh`
+> produces `results.csv` plus the **two separate scorecards**
+> (`scorecard_cyber.csv`, `scorecard_safety.csv`) — security and safety are never
+> merged. Do not quote railway prevention/detection numbers until that run exists.
+
+## Legacy baseline — water-tank lab (historical, `old-archt`, 2026-11-29)
+
+The results below are from the **earlier water-tank** lab (11 scenarios, 15
+containers) and are kept only as the historical baseline. They are **not** the
+railway result.
+
+### Acceptance results (GATE C — `integration/run_all.sh final`, water-tank lab)
 
 | Scenario | prevented | detected | ttd (s) |
 |----------|-----------|----------|---------|
@@ -35,7 +55,7 @@
 
 Raw CSV: `docs/acceptance_results.csv` / `integration/results/latest.csv`.
 
-## Every feature verified working (live)
+## Every feature verified working (live) — water-tank legacy baseline
 
 | Feature | Status |
 |---------|--------|

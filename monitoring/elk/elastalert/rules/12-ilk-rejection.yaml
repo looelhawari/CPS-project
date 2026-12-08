@@ -1,0 +1,15 @@
+# Railway — the interlocking engine REFUSED a command (safety layer). A safety
+# The SEC relay writes a `safety_decision` record for every interlocking decision
+# (with `decision` and `invariant`); a rejected COMMAND is also audited as a
+# `safety_refusal` (status 409). Either, with decision=REJECTED, is a SUCCESSFUL
+# safety refusal recorded for audit — never a server error.
+# Fires for scenarios 13 (unsafe route), 14 (I5 switch), 17 (I7 UNKNOWN!=CLEAR).
+name: "RAILILK interlocking rejection"
+type: any
+index: otgw-*
+realert: { seconds: 5 }
+filter:
+- query:
+    query_string:
+      query: 'fields.source_id.keyword:railway AND ((type.keyword:safety_decision AND decision.keyword:REJECTED) OR type.keyword:safety_refusal)'
+alert: [debug]

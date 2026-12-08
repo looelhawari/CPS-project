@@ -45,14 +45,60 @@ services:
     networks: { corp_net: { ipv4_address: 10.10.1.10 } }
 
   # --- OT targets (single interface each, route DMZ via fw2, no default) ---
+  # The two OT slots are REUSED in place for the railway migration (contract §2):
+  # same service names, same addresses, so fw2.nft and sshd_config stay valid and
+  # the DMZ->OT rules (jumphost->.10:1880, jumphost->.20:8080, guac->.10:1880) keep
+  # working untouched. Only the content behind each slot changed.
+
+  # Railway OCC — the Operations Control Center: static ES-module pages + an /api
+  # reverse proxy to the SEC. Was the Node-RED tank dashboard (now retired).
   hmi:
     build: ./infra/hmi
     cap_add: [NET_ADMIN]
     environment: { ROUTES: "10.10.2.0/24:10.10.3.1,del-default" }
+    volumes:
+      - log_railway:/var/log/railway
+      # The OCC's static files live in infra/railway/occ, OUTSIDE this service's
+      # build context (./infra/hmi), so they cannot be COPYd into the image. They
+      # are bind-mounted READ-ONLY instead, which also means a UI edit needs no
+      # rebuild. Read-only matters: the OCC must never be able to rewrite its own
+      # served files. Without this mount the server still starts and still proxies
+      # /api, but serves a 503 page saying the UI is unmounted.
+      - ./infra/railway/occ:/opt/occ:ro
     networks: { ot_net: { ipv4_address: 10.10.3.10 } }
 
+  # SEC — Signalling Equipment Controller: the authoritative tick-based simulation
+  # engine + REST/SSE API on :8080. Was tank_sim.py (Modbus+web; now retired).
   plc:
-    build: ./infra/plc
+    # Build context is the REPO ROOT, not infra/plc: the SEC image has to COPY three
+    # trees that live outside this folder (the simulation engine infra/railway/sim,
+    # the API package infra/railway/api, and the authoritative topology
+    # infra/railway/topology/network.json). A ./infra/plc context cannot see them and
+    # the build fails. Address, networks, caps and ROUTES are unchanged.
+    build:
+      context: .
+      dockerfile: infra/plc/Dockerfile
     cap_add: [NET_ADMIN]
     environment: { ROUTES: "10.10.2.0/24:10.10.3.1,del-default" }
+    volumes:
+      - log_railway:/var/log/railway
     networks: { ot_net: { ipv4_address: 10.10.3.20 } }
+
+  # Interlocking Monitoring Service — read-only safety state on :8080, polling the
+  # SEC inside ot_net and exposing no POST. A new OT resource, so it gets exactly
+  # one new least-privilege rule in fw2.nft and one PermitOpen for engineer1 (the
+  # single additive security change, contract §2). Single-homed on ot_net.
+  rail-ilk:
+    build: ./infra/railway/ilk
+    cap_add: [NET_ADMIN]
+    mem_limit: 128m                      # lean lab: a stdlib poller needs very little
+    environment: { ROUTES: "10.10.2.0/24:10.10.3.1,del-default" }
+    volumes:
+      - log_railway:/var/log/railway
+    networks: { ot_net: { ipv4_address: 10.10.3.40 } }
+
+# The three OT services share one log volume; the SIEM log-shipper mounts it
+# READ-ONLY (see monitoring/compose.elk.yaml). Railway logs leave the OT zone by
+# volume, never by network — identical to how log_fw1/log_fw2/log_jumphost work.
+volumes:
+  log_railway: {}

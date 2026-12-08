@@ -1,0 +1,176 @@
+/* infra/railway/occ/css/layout.css (owner: WS3) — the app shell: nav, header, content host.
+ *
+ * WHY A FIXED LEFT NAV AND A FIXED HEADER: an operator must be able to reach any of the
+ * 11 pages and read the global situation (mode, comms, sim clock) without scrolling, on
+ * a 1280-wide screen. So the shell is a CSS grid whose only scrolling region is the page
+ * host; the nav and the status header never move.
+ *
+ * WHY 1280 IS THE FLOOR: the schematic needs ~1200 usable px to stay legible at the
+ * stated viewBox (1800x480). Below 1100 the nav collapses to icons to buy that width
+ * back rather than squeezing the diagram.
+ */
+
+.app {
+  display: grid;
+  grid-template-columns: var(--nav-w) 1fr;
+  grid-template-rows: var(--header-h) 1fr;
+  grid-template-areas:
+    "brand  header"
+    "nav    main";
+  height: 100vh;
+  overflow: hidden;
+}
+
+/* ------------------------------------------------------------------- brand */
+.brand {
+  grid-area: brand;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 14px;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  min-width: 0;
+}
+.brand__mark {
+  width: 24px; height: 24px; flex: none;
+  display: grid; place-items: center;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  color: var(--active);
+  font-size: 13px;
+}
+.brand__text { min-width: 0; }
+.brand__title {
+  font-size: 0.82rem; font-weight: 650; letter-spacing: 0.06em;
+  text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.brand__sub { font-size: 0.66rem; color: var(--text-faint); white-space: nowrap; }
+
+/* ------------------------------------------------------------------ header */
+.topbar {
+  grid-area: header;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 14px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.topbar__crumbs { flex: none; }
+.topbar__status {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+}
+
+.crumbs { display: flex; align-items: center; gap: 6px; font-size: 0.78rem; }
+.crumbs__item { color: var(--text-muted); white-space: nowrap; }
+.crumbs__item.is-current { color: var(--text); font-weight: 600; }
+.crumbs__sep { color: var(--text-faint); }
+
+/* A single status chip: label above, value below, so the label is never implied. */
+.chip {
+  display: flex; flex-direction: column; gap: 1px;
+  padding: 3px 9px;
+  border-left: 1px solid var(--border-soft);
+  min-width: 0;
+}
+.chip:first-child { border-left: 0; }
+.chip__label {
+  font-size: 0.6rem; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--text-faint); white-space: nowrap;
+}
+.chip__value {
+  font-size: 0.8rem; font-family: var(--mono); white-space: nowrap;
+  display: flex; align-items: center; gap: 5px;
+}
+.chip--wide .chip__value { font-family: var(--sans); }
+
+/* --------------------------------------------------------------------- nav */
+.nav {
+  grid-area: nav;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  overflow-y: auto;
+  padding: 8px 0 20px;
+}
+.nav__group { margin-bottom: 10px; }
+.nav__grouptitle {
+  font-size: 0.6rem; letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--text-faint); padding: 6px 14px 4px;
+}
+.nav__item {
+  display: flex; align-items: center; gap: 9px;
+  padding: 6px 14px;
+  color: var(--text-dim);
+  border-left: 2px solid transparent;
+  font-size: 0.82rem;
+}
+.nav__item:hover { background: var(--surface-2); color: var(--text); text-decoration: none; }
+.nav__item.is-active {
+  background: var(--surface-3);
+  color: var(--text);
+  border-left-color: var(--active);
+  font-weight: 600;
+}
+.nav__icon { width: 15px; text-align: center; color: var(--text-muted); flex: none; }
+.nav__item.is-active .nav__icon { color: var(--active); }
+.nav__label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* An unloaded page is marked in words, not by being greyer. */
+.nav__item.is-unloaded { color: var(--text-faint); }
+.nav__flag {
+  font-size: 0.56rem; letter-spacing: 0.04em; text-transform: uppercase;
+  color: var(--warn); border: 1px solid var(--warn); border-radius: 2px;
+  padding: 0 3px; flex: none;
+}
+
+/* -------------------------------------------------------------------- main */
+.main {
+  grid-area: main;
+  overflow: auto;
+  padding: var(--gap);
+  background: var(--bg);
+}
+
+/* Page scaffolding shared by WS3 and WS4 pages. */
+.page-head { margin-bottom: var(--gap); }
+.page-head h2 { font-size: 1rem; }
+.page-head p { font-size: 0.8rem; color: var(--text-muted); max-width: 90ch; margin: 3px 0 0; }
+
+.grid { display: grid; gap: var(--gap); }
+.grid--kpis { grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); }
+.grid--2 { grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); }
+.grid--split { grid-template-columns: minmax(0, 1fr) 360px; align-items: start; }
+.row { display: flex; gap: var(--gap); flex-wrap: wrap; align-items: center; }
+.row--tight { gap: 6px; }
+.stack { display: flex; flex-direction: column; gap: var(--gap); }
+.spacer { flex: 1 1 auto; }
+
+/* The network page is full-height: map left, contextual panel right. */
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 380px;
+  gap: var(--gap);
+  align-items: stretch;
+  min-height: calc(100vh - var(--header-h) - 2 * var(--gap));
+}
+.workspace__main { display: flex; flex-direction: column; gap: var(--gap); min-width: 0; }
+.workspace__side { min-width: 0; }
+
+@media (max-width: 1420px) {
+  .grid--split { grid-template-columns: minmax(0, 1fr); }
+  .workspace { grid-template-columns: minmax(0, 1fr) 330px; }
+}
+@media (max-width: 1100px) {
+  .app { grid-template-columns: 56px 1fr; }
+  .brand__text, .nav__label, .nav__grouptitle, .nav__flag { display: none; }
+  .nav__item { justify-content: center; padding: 9px 0; }
+  .workspace { grid-template-columns: minmax(0, 1fr); }
+}

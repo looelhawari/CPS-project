@@ -1,0 +1,14 @@
+# Railway — an application-layer role was refused a command at the SEC. The
+# SEC audits it as an `authz_denied` record (status 403, invariant I9) in
+# railway.jsonl. NOTE: this is the OT app's least-privilege demonstration,
+# NOT the security boundary — that is the gateway (PermitOpen + firewall + certs).
+# Fires for scenarios 12 (signal aspect), 13 (route request), 16 (eng-ws role).
+name: "RAILCMD unauthorised railway command"
+type: any
+index: otgw-*
+realert: { seconds: 5 }
+filter:
+- query:
+    query_string:
+      query: 'fields.source_id.keyword:railway AND type.keyword:authz_denied AND status:403'
+alert: [debug]

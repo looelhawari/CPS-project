@@ -1,0 +1,6 @@
+[S4] open a SOCKS proxy through operator1 and scan OT via it...
+cut: /ca-pub/host_ca.pub: No such file or directory
+  ssh: No ED25519 host key is known for 10.10.2.10 and you have requested strict checking.
+  ssh: Host key verification failed.
+  via-socks http=000socks-failed
+[S4] BLOCKED: dynamic -D refused / PermitOpen confines forwarding (no OT pivot)

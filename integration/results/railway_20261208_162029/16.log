@@ -1,0 +1,9 @@
+[S16] (network) corp -> SEC /simulation/control directly ...
+  network decision: corp->SEC control = 000  (000 = FW-DROP)
+[S16] (application) tunnel in as vendor1 and call an engineer-only function as operator ...
+cut: /ca-pub/host_ca.pub: No such file or directory
+  application decision: operator /simulation/control = 000  (403 = not an engineer, I9)
+[S16] (positive) engineer1 tunnel + engineer role drives the same function ...
+cut: /ca-pub/host_ca.pub: No such file or directory
+  engineer /simulation/control = 000  (2xx = allowed; the boundary is real, not blanket)
+[S16] BLOCKED: engineer-only functions refused to corp (FW) and to non-engineer roles (403/I9)

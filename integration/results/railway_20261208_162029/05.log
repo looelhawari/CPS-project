@@ -1,0 +1,5 @@
+[S5] (simulated root on jump host) hunt for forwarded agent sockets...
+  policy: allowagentforwarding no
+  hunted
+  real forwarded agent sockets found: 0
+[S5] BLOCKED: no agent socket present (AllowAgentForwarding no); nothing to hijack

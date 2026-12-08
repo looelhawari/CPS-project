@@ -4,9 +4,10 @@ Zero-Trust Secure Remote Access Gateway for OT — the complete software stack, 
 exact versions as declared in the Dockerfiles and compose files. Everything is
 software-only and reproducible; nothing requires licensed or proprietary tooling.
 
-The lab runs as **17 containers across 4 segmented networks** (corp / dmz / ot / mon),
+The lab runs as a set of containers across 4 segmented networks (corp / dmz / ot / mon),
 assembled with Docker Compose `include` fragments. The only paths between zones are the
-two multi-homed firewall containers.
+two multi-homed firewall containers. The OT zone now hosts the **railway** services
+(OCC, SEC, interlocking) in place of the retired water-tank PLC/HMI.
 
 ---
 
@@ -58,14 +59,26 @@ only to hold a least-privilege `PermitOpen` tunnel; a stolen session cannot beco
 | **PostgreSQL** | 16 | Guacamole authentication / connection store |
 | **alpine/socat** | 3.20 | Return-route sidecar so Guacamole can reach back to the corp zone |
 
-## 6. OT devices (the physical process)
+## 6. Railway OT services (the protected environment)
 
-| Device | Stack | Notes |
-|---|---|---|
-| **PLC** | Python 3.11-slim + **pymodbus 3.6.9** (Modbus TCP :502) + stdlib `http.server` web dashboard | Executes the control logic of `tank.st` (IEC 61131-3); hysteresis + hard 0–100 % clamp. OpenPLC_v3 build attempted (`Dockerfile.openplc`) but its source deps don't build on the host, so pymodbus runs the identical semantics. |
-| **HMI** | **Node-RED 3.1** — core nodes only (`http in/response`, `template`, `http request`, `function`) | Live SVG tank gauge; no contrib modules, for a reliable build. |
+All three are **Python 3.11-slim, standard library only** (`http.server`, `json`,
+`threading`, `urllib`) — no framework, no database, no message broker, no build step
+(contract §3). They reuse the two existing OT slots plus one new address.
 
-**Industrial protocol:** Modbus TCP (port 502) — intentionally unauthenticated/unencrypted, kept inside OT.
+| Service | Slot | Stack | Role |
+|---|---|---|---|
+| **OCC** (Operations Control Center) | `hmi` 10.10.3.10:1880 | stdlib `http.server` serving static ES-module pages + inline SVG, with an `/api` reverse proxy to the SEC | the control-room UI (replaces the retired Node-RED tank dashboard) |
+| **SEC** (Signalling Equipment Controller) | `plc` 10.10.3.20:8080 | stdlib `http.server` + a tick-based deterministic engine; REST + **Server-Sent Events**; append-only JSONL audit | the authoritative simulation + command API (replaces the retired `tank_sim.py`) |
+| **ILK** (Interlocking Monitoring Service) | `rail-ilk` 10.10.3.40:8080 | stdlib `http.server` polling the SEC inside `ot_net` | read-only safety state; **no POST**; `engineer1` only |
+
+**Frontend:** vanilla ES modules + inline SVG (no React, no npm, no bundler). Live
+updates via SSE with client reconnect.
+
+**Industrial protocol:** none on the wire in the railway OT — the services speak
+HTTP/JSON on 8080/1880. **Modbus TCP 502 is used nowhere**, so fw2 still has no rule
+for it and any 502 attempt falls through the logged drop (scenario 8). The earlier
+water-tank Modbus/`tank.st` world is retired; see `docs/RAILWAY_SIMULATION_DESIGN.md`
+§5 for why and what replaced it.
 
 ## 7. SIEM / monitoring — Elastic Stack 8.14.3
 

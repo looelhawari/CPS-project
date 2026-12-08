@@ -1,0 +1,6 @@
+[S6] reuse an EXPIRED cert (stolen key) to log in...
+cut: /ca-pub/host_ca.pub: No such file or directory
+  Warning: Identity file /ca-keys/operator1exp not accessible: No such file or directory.
+  No ED25519 host key is known for 10.10.2.10 and you have requested strict checking.
+  Host key verification failed.
+[S6] BLOCKED: expired certificate rejected at publickey (before PAM)

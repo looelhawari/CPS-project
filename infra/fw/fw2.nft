@@ -1,7 +1,13 @@
 #!/usr/sbin/nft -f
-# infra/fw/fw2.nft — DMZ <-> OT (owner: M1).  Default DROP; only the three
+# infra/fw/fw2.nft — DMZ <-> OT (owner: M1).  Default DROP; only the four
 # allowed flows cross, and OT may never initiate outbound. Modbus 502 appears
 # NOWHERE, so it falls through to the logged drop (attack #8 control).
+#
+# The fourth flow (jumphost -> 10.10.3.40:8080) was added with the railway OT
+# environment; see docs/NETWORK_ARCHITECTURE.md. Note that retiring the water-tank
+# PLC removed the lab's only Modbus listener, so attack #8 now proves a property of
+# THIS RULESET with no live service behind it — the drop is still real, the target
+# is not. Do not read #8 as evidence about a running Modbus endpoint.
 flush ruleset
 
 table inet filter {
@@ -19,6 +25,10 @@ table inet filter {
 
         # guacamole (10.10.2.20) -> HMI Node-RED :1880
         ip saddr 10.10.2.20 ip daddr 10.10.3.10 tcp dport 1880 ct state new accept
+
+        # jumphost (10.10.2.10) -> Interlocking Monitoring Service :8080 (engineer1
+        # only, per PermitOpen). New OT resource => one new least-privilege rule.
+        ip saddr 10.10.2.10 ip daddr 10.10.3.40 tcp dport 8080 ct state new accept
 
         # OT must never start a connection outward -> log (group 2) + drop.
         ip saddr 10.10.3.0/24 log prefix "FW2-DROP-EGRESS " group 2 counter drop

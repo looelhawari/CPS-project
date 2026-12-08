@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<!-- infra/railway/occ/index.html (owner: WS3) — the OCC app shell.
+     WHY THIS IS THE ONLY HTML FILE: the OCC is an 11-page console served as static files
+     by a Python stdlib server (contract §3), with no build step and no bundler. One shell
+     plus a hash router means every page is a plain ES module the browser fetches on
+     demand, and a deep link like #/trains?id=TR1001 is still a single static GET.
+
+     WHY THE MODULES ARE NOT LISTED HERE: js/core/app.js imports the eleven page modules
+     dynamically, each in its own try/catch, so a missing or broken page (WS4 owns seven
+     of them) leaves the other ten working and marks that nav entry "not loaded" instead
+     of blanking the console. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Railway OCC</title>
+  <link rel="stylesheet" href="css/theme.css">
+  <link rel="stylesheet" href="css/layout.css">
+  <link rel="stylesheet" href="css/components.css">
+  <link rel="stylesheet" href="css/map.css">
+  <link rel="stylesheet" href="css/pages.css">
+</head>
+<body>
+  <div class="app">
+    <div class="brand">
+      <span class="brand__mark" aria-hidden="true">&#9636;</span>
+      <span class="brand__text">
+        <span class="brand__title">Railway OCC</span>
+        <span class="brand__sub" id="brand-sub">loading topology&hellip;</span>
+      </span>
+    </div>
+
+    <header class="topbar">
+      <nav class="topbar__crumbs" id="crumbs" aria-label="Breadcrumb"></nav>
+      <!-- js/core/app.js replaces this placeholder with the live status chips. -->
+      <div class="topbar__status" id="topbar-status">
+        <div class="chip">
+          <span class="chip__label">Status</span>
+          <span class="chip__value">starting&hellip;</span>
+        </div>
+      </div>
+    </header>
+
+    <nav class="nav" id="nav" aria-label="Pages"></nav>
+
+    <main class="main" id="page-host" tabindex="-1"></main>
+  </div>
+
+  <div class="toast-host" id="toast-host" aria-live="polite"></div>
+  <div class="dialog-host" id="dialog-host"></div>
+
+  <noscript>
+    <p style="padding:2rem;color:#dce6ee;background:#0b1116">
+      The OCC is a JavaScript application (vanilla ES modules, no build step). Enable
+      JavaScript to use it. The underlying data is available directly from the SEC API
+      under <code>/api/v1/</code>.
+    </p>
+  </noscript>
+
+  <script type="module" src="js/core/app.js"></script>
+</body>
+</html>

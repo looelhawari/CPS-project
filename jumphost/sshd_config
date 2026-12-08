@@ -49,7 +49,7 @@ Match User operator1
     PermitOpen 10.10.3.10:1880
 
 Match User engineer1
-    PermitOpen 10.10.3.10:1880 10.10.3.20:8080
+    PermitOpen 10.10.3.10:1880 10.10.3.20:8080 10.10.3.40:8080
 
 Match User vendor1
     PermitOpen 10.10.3.20:8080

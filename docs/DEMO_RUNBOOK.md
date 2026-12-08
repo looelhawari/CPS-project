@@ -1,165 +1,110 @@
-# Demo Runbook — how to present & discuss
+# Demo Runbook — Railway Zero-Trust Gateway
 
-A simple, rehearsed flow for the discussion. One driver script does the live demo; the rest
-is what to **say** and the questions you'll likely get.
+A rehearsed, **repeatable** flow for the discussion. The headline is the
+**"Unauthorised Railway Engineering Command"** story told end to end across two
+layers. No SIL/ETCS/CBTC claim; be explicit that `X-OT-Role` is an application-layer
+simulation control, not the security boundary.
 
----
-
-## A. Before the discussion (5 minutes, do this first)
-
-Open a terminal in the project folder (`d:\CPS`) and run:
-
-```bash
-cd /d/CPS
-docker-compose -f compose.yaml up -d          # make sure all 15 containers are up
-bash scripts/host_fw_setup.sh                 # REQUIRED host firewall rule
-docker-compose -f compose.yaml ps             # confirm everything says "Up"
-```
-
-Optional but recommended — have fresh numbers ready (takes ~8–10 min, so run it *before* they
-arrive), it writes `integration/results/latest.csv`:
-
-```bash
-bash integration/run_all.sh
-```
-
-Open **Kibana** in a browser so it's ready to show: <http://127.0.0.1:5601> → **Dashboards** →
-**"OT Gateway — Security Monitoring"**.
+> **Status note.** Run the 14 steps only against a lab that is actually up with the
+> WS1–WS4 OT images built. If you have not run `integration/run_all.sh`, show the
+> scripts and the controls, and say the end-to-end scorecards are *not yet executed*
+> rather than quoting numbers. Honesty rule: never show a result you did not produce.
 
 ---
 
-## A2. Web interfaces to SHOW in a browser
-
-The OT/DMZ web UIs are **not** published to your PC (that's the security model — you reach them
-only through the gateway). To display them during the demo, start the out-of-band viewers:
+## A. Before the discussion (5 minutes)
 
 ```bash
-bash integration/view.sh          # start viewers   (bash integration/view.sh stop  to remove)
+cd /d/CPS-railway
+cp -n .env.example .env ; cp -n secrets/guacdb_pw.example secrets/guacdb_pw
+docker-compose -f compose.yaml up -d --build     # needs the WS1–WS4 OT images
+bash scripts/host_fw_setup.sh                     # REQUIRED host firewall rule (Docker 28/29)
+docker-compose -f compose.yaml ps                 # confirm everything says "Up"
 ```
 
-Then open in a browser:
+Optional (run **before** they arrive, ~8–10 min): `bash integration/run_all.sh`
+writes `integration/results/<tag>/{results.csv,scorecard_cyber.csv,scorecard_safety.csv}`.
 
-| Interface | URL | What it shows |
-|-----------|-----|---------------|
-| **Kibana** (SIEM dashboard) | <http://127.0.0.1:5601> → Dashboards → "OT Gateway — Security Monitoring" | login failures, firewall drops, JIT, cert-invalid, source health |
-| **HMI** (Node-RED tank) | <http://127.0.0.1:1880/tank> | the live tank gauge + pump/alarm (the OT process) |
-| **PLC** (tank + control) | <http://127.0.0.1:8088/> | animated tank, live level %, pump/alarm, and Pump ON/OFF/AUTO buttons |
-| **Firewall console** (admin) | <http://127.0.0.1:8090/> | live fw1/fw2 drop counters, recent blocked packets, and reversible traffic toggles |
-| **Attack console** (demo) | <http://127.0.0.1:8095/> | the 11 attacks — each with its commands, a **Run** button, live output, and PREVENTED/SUCCEEDED |
-| **Guacamole** (alt gateway) | <http://127.0.0.1:8081/guacamole/> | the browser gateway login (TOTP enabled) |
-
-The **Attack console** is the easiest way to run attacks in front of the examiner: click **Prepare / reset**
-once, then for each attack read the card (what it does, the control, the expected detection, the ATT&CK
-codes), optionally **Show commands** to display the real `attack.sh`, and **Run attack** — the output
-streams live and ends in a green **PREVENTED** banner. It runs the exact same host-side scripts as
-`run_all.sh`. (Scenario 11 takes ~2–3 min; it waits out the JIT window.)
-
-The **Firewall console** is an out-of-band admin plane: it drives nftables in fw1/fw2 through the
-Docker management API, so it has no network path into any security zone. Its toggles only add or
-remove clearly-marked `PANEL-*` rules; **"Restore secure defaults"** deletes them all and returns
-both firewalls to the frozen contract. Good live moment: flip **Modbus 502** on and show the attack
-succeed, then restore and show it blocked again — the firewall is the only thing that changed.
-
-Kibana is the headline visual. The HMI gauge is the "this is a real OT process" moment. Say:
-*"These live on the OT/DMZ networks and are not exposed to any PC — I'm viewing them from the
-admin plane; a corporate user reaches the HMI only through the authenticated jump host."*
-
-## B. The live demo (one command)
-
+Start the out-of-band viewers and the Attack Console:
 ```bash
-bash integration/demo.sh
+bash integration/view.sh     # OCC 1880, SEC API 8088, ILK 8089, Guac 8081, Console 8095
 ```
-
-It pauses between steps — **press Enter** when you're ready for the next one, and talk while
-each result is on screen. Here is each step and the one line to say:
-
-1. **"Here is the whole lab."** 15 containers: corp workstation, attacker, two firewalls, the
-   DMZ jump host + Guacamole, the OT HMI + PLC, and the SIEM.
-2. **"The attacker on the corporate network cannot reach OT."** nmap shows every OT port
-   *filtered*, and — the important part — the packet **dies at the firewall**: you see the
-   `FW1-DROP` counter go up and the drop logged. *"Being unreachable because of a missing route
-   doesn't count; we prove the firewall actively dropped it."*
-3. **"A direct connection from corp to the HMI just times out."** The only way in is the gateway.
-4. **"This is the legitimate path."** operator1 logs in with a **CA-signed certificate AND a
-   TOTP code** (two independent factors), and is allowed to forward to **only** the HMI port.
-   The HMI answers `200` **through the jump-host tunnel**. *"No password is ever accepted."*
-5. **"Modbus never leaves OT."** Even with a shell on the jump host, a connection to the PLC's
-   Modbus port 502 is dropped by the second firewall — you see the `FW2-DROP … DPT=502` line.
-6. **"The scorecard."** 11 attacks, each **prevented** and **detected** — `11/11` and `11/11`.
-7. **Switch to Kibana** and show the dashboard: login failures, firewall drops by destination,
-   JIT grants vs revokes, cert-invalid attempts, source health.
-
-If you want to show ONE attack live end-to-end, run e.g. the JIT reaper (attack #11):
-```bash
-COMPOSE=docker-compose bash attacks/scenarios/11/attack.sh
-```
-*"We grant the vendor a 1-minute window, open a tunnel, and idle past expiry. A certificate
-expiring does not close an open session — so a reaper kills it within ~60 s and logs
-`JIT-REVOKE … reason=window_ended`."* (It prints `BLOCKED` at the end = the control worked.)
+| Interface | URL |
+|---|---|
+| Kibana (SIEM) | http://127.0.0.1:5601 → Dashboards → "OT Gateway — Security Monitoring" |
+| OCC (control room) | http://127.0.0.1:1880/ |
+| SEC API (engine state) | http://127.0.0.1:8088/api/v1/state |
+| ILK (interlocking) | http://127.0.0.1:8089/ilk/zones |
+| Firewall console | http://127.0.0.1:8090/ |
+| Attack console (18 attacks) | http://127.0.0.1:8095/ |
 
 ---
 
-## C. The 60-second summary (say this up front)
+## B. The 14-step live demo (each step has an expected outcome)
 
-> "Remote access is the most common way into an OT network. We built the gateway that is the
-> **only** path from IT into a simulated OT network, then attacked it ourselves with 11 standard
-> attacks and hardened it until each one both **fails and is detected**. It uses zero-trust
-> principles from NIST 800-207: no trust from network location, access per user and per
-> resource, time-limited, checked at every login, and fully monitored. We don't claim a full
-> NIST ZTA — we're honest about the gaps."
+Run `bash integration/demo.sh` for the guided segmentation steps, and the Attack
+Console (8095) or `COMPOSE=docker-compose bash attacks/scenarios/NN/attack.sh` for
+the per-scenario steps. Say the one line, show the result.
 
-The five controls, in one breath each:
-1. **Segmentation** — two default-deny nftables firewalls; traffic really goes through them (we
-   show the drop counters move).
-2. **One login flow** — a CA-signed certificate **then** TOTP, never a password; per-user
-   `PermitOpen` so each user can reach only their ports.
-3. **Just-in-time access** — the CA is air-gapped; certificates are valid only for the approved
-   window, and a reaper kills sessions when the window ends.
-4. **Logs leave before an attacker can touch them** — read-only volumes to a separate SIEM; a
-   heartbeat fires if a source goes silent.
-5. **Safe, repeatable testing** — the PLC tank clamps 0–100 %; every run is from a clean `up`.
+| # | Step | Command / where | Expected outcome |
+|---|---|---|---|
+| 1 | **Lab is up** | `docker-compose ps` | corp, fw1, fw2, jumphost, guac, OCC, SEC, ILK, SIEM all **Up** |
+| 2 | **Segmentation** — attacker on corp scans OT | demo.sh step 2 | every OT port **filtered**; the `FW1-DROP` counter moves (packet dies at the firewall) |
+| 3 | **Direct bypass blocked** — corp → OCC | demo.sh step 3 | `curl` **times out**; the only way in is the gateway |
+| 4 | **Legitimate access** — operator1 cert + TOTP → OCC | demo.sh step 4 | OCC answers `200` **through the jump-host tunnel**; no password ever accepted |
+| 5 | **Modbus never crosses fw2** | demo.sh step 5 | `jumphost→SEC:502` **BLOCKED**; `FW2-DROP … DPT=502` logged (502 used nowhere in railway OT) |
+| 6 | **Unauthorised signal command** (layer story begins) | scenario 12 | corp→SEC direct **dropped** (network); a viewer POST aspect → **403/I9** (application). Reported as two separate lines → **PREVENTED** |
+| 7 | **Unauthorised route reservation** — two refusals | scenario 13 | viewer `/routes/request` → **403/I9** (who); operator unsafe route → **409 + invariant** (what). Distinct refusals → **PREVENTED** |
+| 8 | **Unauthorised switch command** — I5 | scenario 14 | viewer **403**; operator moving a locked/occupied point → **409 naming I5** → **PREVENTED** |
+| 9 | **Access to the Interlocking Service** (sharpest) | scenario 15 | corp **dropped**; operator1 & vendor1 **PermitOpen-refused**; **engineer1 reaches it (200)** → the authorisation difference is real → **PREVENTED** |
+| 10 | **Unauthorised engineering-workstation access** | scenario 16 | corp **dropped**; non-engineer engineer-only call → **403/I9**; engineer1 allowed → **PREVENTED** |
+| 11 | **Manipulated / inconsistent telemetry** — I7 | scenario 17 | inject UNKNOWN; a GREEN aspect over it is **refused (I7/I4)** — UNKNOWN never read as CLEAR → **PREVENTED** |
+| 12 | **Comms loss / monitoring failure** — I8 | scenario 18 | train → `COMMUNICATION_LOST`, signals → RED/DARK (restrictive); the silent SEC source raises the **heartbeat** → **PREVENTED** |
+| 13 | **The two scorecards** | `integration/results/<tag>/scorecard_*.csv` | **cybersecurity** (gateway/network/auth/resource) and **operational-safety** (interlocking invariants) shown as **separate** tables — safety and security are not one number |
+| 14 | **Kibana** — the detections | http://127.0.0.1:5601 | firewall drops, login failures, cert-invalid, JIT, `RAILCMD` (403/I9), `RAILILK` (REJECTED), `RAILHB` (silent source) |
 
----
-
-## D. Likely questions & short answers
-
-- **"This is just SSH. What's OT about it?"** The jump host is the IT/OT boundary (Purdue Level
-  3.5), which NERC CIP-005 and IEC 62443-3-3 both address. The targets are a real PLC runtime
-  and an HMI, and Modbus is never reachable from outside OT.
-- **"Is this really zero trust?"** We apply the principles — no trust from location, per-user
-  per-resource access, time-limited, re-checked at every login, monitored. We don't claim a full
-  NIST ZTA (no policy engine, no device posture); we say so.
-- **"What happens to an open session when access expires?"** A certificate expiring doesn't close
-  an open SSH session, so a **session reaper** kills it within ~60 s — that's attack #11.
-- **"Why not a VPN?"** A VPN puts the user on the network, so they can reach the whole subnet.
-  Ours gives each user specific ports only, with MFA, time limits and logging.
-- **"What if the jump host itself is hacked?"** Attack #8: the second firewall allows only two
-  web ports from it, Modbus is blocked, the jump host has no attack tools, its logs are already
-  in the SIEM, and the CA private key isn't on it.
-- **"How do you prove the firewall is doing the blocking?"** We zero the counters, scan, and show
-  the drop counter move plus the log line — a missing route wouldn't count (demo step 2).
-- **"Does TOTP stop phishing?"** Not fully — a real-time proxy could relay a code. But short
-  certificate windows, JIT, and per-port limits keep the damage small even then.
-- **"How do you measure success?"** 11 attacks, prevention and detection scored separately, plus
-  detection coverage, mean time to detect (~20–30 s here), and false alarms during normal use.
-- **"Why this line?"** (they will ask about a config line) — every config is commented; the
-  `docs/PLAYBOOK_*.md` files have a *why* for the important ones.
-
-### Two honest limitations to mention before they find them
-- The PLC runs a **pymodbus** program that executes our `tank.st` control logic (real Modbus 502,
-  real clamp) because OpenPLC's source has broken dependencies on current systems — same testable
-  behaviour, fully reproducible.
-- **auditd** can't run in Docker-on-WSL2 (the kernel blocks it), so the jump host uses an inotify
-  fallback that emits the same `sshsock` events; attack #8 is detected by the firewall drop and
-  #9 by the heartbeat.
+**The headline, said once (steps 6–12):** *"Trains are moving. An unauthorised
+engineering user tries to reach a railway control resource — the gateway refuses or
+confines them. A separate command that is allowed but unsafe is refused by the
+interlocking for violating an invariant. ELK records the security event; the OCC
+shows the operational refusal. Two independent layers, end to end."*
 
 ---
 
-## E. If something misbehaves on the day
-- Login demo fails with "connection refused" → the attacker was **fail2ban-banned** by an earlier
-  brute-force test. `demo.sh` clears it automatically; or run:
-  `docker-compose exec jumphost fail2ban-client unban --all`
-- Nothing reaches OT / allowed paths fail → re-run `bash scripts/host_fw_setup.sh`.
-- "Permission denied (publickey)" → a user cert expired; `demo.sh` re-issues them, or run the
-  four `enroll_key.sh … 720` lines from `docs/STATUS.md`.
-- Full reset: `docker-compose -f compose.yaml up -d` then `bash scripts/host_fw_setup.sh`.
+## C. The 60-second summary (say up front)
+
+> "Remote access is the most common way into an OT network, and railway signalling
+> is a high-consequence target. We built the gateway that is the **only** path from
+> IT into a **simulated railway**, then attacked it with 18 standard attacks and
+> hardened it until each one fails and is detected. Two layers: the zero-trust
+> gateway decides **who can reach what**; the interlocking engine refuses any
+> **unsafe** movement with a named invariant. We score them separately. We apply
+> NIST 800-207 principles and are explicit about the gaps, and we make **no** SIL,
+> ETCS or CBTC claim. We're motivated by a recognised ENISA risk scenario — not by a
+> claimed historical catastrophe."
+
+---
+
+## D. Likely questions
+- **"Is `X-OT-Role` your security?"** No — it's an application-layer least-privilege
+  control *inside* the simulation. The boundary is `PermitOpen` + firewalls +
+  certificates. Scenario 15 shows the real difference.
+- **"What's the difference between the 403 and the 409?"** `403` = who you are
+  (authorisation, I9). `409` = what you asked for is unsafe (interlocking, I1–I8).
+  Scenario 13 shows both, kept distinct.
+- **"Has a cyberattack ever crashed a train?"** There are documented railway cyber
+  incidents (Lodz tram 2008, Denmark supplier 2022, Poland radio-stop 2023, Iran
+  2021) and a recognised ENISA risk scenario, but **no confirmed catastrophic train
+  crash directly caused by a cyberattack has been publicly established.** We're
+  motivated by the risk scenario, not a claimed catastrophe.
+- **"Where did the water tank go?"** Retired; the railway replaced it in the same OT
+  slots. See `docs/RAILWAY_SIMULATION_DESIGN.md` §5.
+
+## E. If something misbehaves
+- Login demo "connection refused" → attacker fail2ban-banned by an earlier brute
+  force: `docker-compose exec jumphost fail2ban-client unban --all` (demo.sh clears
+  it automatically).
+- Allowed paths fail → re-run `bash scripts/host_fw_setup.sh`.
+- "Permission denied (publickey)" → a user cert expired; re-issue with the four
+  `enroll_key.sh … 720` lines (see `docs/STATUS.md`).
+- Teardown: `bash integration/view.sh stop` then `docker-compose down`.

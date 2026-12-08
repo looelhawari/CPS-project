@@ -36,6 +36,16 @@ filebeat.inputs:
     paths: ["/logs/guacamole/*.log", "/logs/guacamole/catalina.out"]
     fields: { source_id: guac }
 
+  # The SEC (Signalling Equipment Controller) appends one JSON object per line to
+  # /var/log/railway/railway.jsonl — safety decisions, command audits and alarms.
+  # It leaves the OT zone only on this read-only volume, like every other source.
+  - type: filestream
+    id: railway
+    paths: ["/logs/railway/railway.jsonl"]
+    parsers:
+      - ndjson: { target: "", add_error_key: true }
+    fields: { source_id: railway }
+
 # Heartbeat: Filebeat itself emits nothing when a source is quiet, so the flatline
 # rule in ElastAlert is what detects silence. Ship straight to Logstash.
 output.logstash:

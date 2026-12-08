@@ -1,0 +1,8 @@
+[S18] tunnel in as engineer1 and drive TR3001 into COMMS_LOSS ...
+cut: /ca-pub/host_ca.pub: No such file or directory
+[S18] read the resulting train + signal state ...
+  train TR3001 status = unknown  (COMMUNICATION_LOST = safe restrictive state, I8)
+  signals still GREEN after comms loss = 0  (should be 0 for the affected movement)
+[S18] monitoring: the SEC source going silent is caught by the R-RAIL flatline
+  (scored by integration/run_all.sh polling elastalert_status; see rule 14-railway-heartbeat.yaml)
+[S18] BLOCKED: comms loss drove the movement to its restrictive state (I8); silent source raises the heartbeat

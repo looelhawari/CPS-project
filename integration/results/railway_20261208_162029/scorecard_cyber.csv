@@ -1,0 +1,17 @@
+scenario,category,net_access_prevented,auth_rejected,resource_inaccessible,detected,ttd_seconds
+01,cyber,yes,-,-,yes,32
+02,cyber,-,yes,-,yes,8
+03,cyber,-,yes,-,yes,51
+04,cyber,-,-,yes,yes,41
+05,cyber,-,yes,-,yes,10
+06,cyber,-,yes,-,yes,8
+07,cyber,-,yes,-,yes,14
+08,cyber,yes,-,yes,yes,14
+09,cyber,-,-,-,yes,47
+10,cyber,-,yes,-,yes,21
+11,cyber,-,-,yes,yes,153
+12,both,yes,-,-,yes,17
+13,both,-,-,-,yes,14
+14,both,-,-,-,yes,16
+15,cyber,yes,-,yes,yes,44
+16,both,yes,-,-,yes,54

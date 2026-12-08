@@ -1,0 +1,124 @@
+/* infra/railway/occ/css/pages.css (owner: WS3) — the page-specific pieces the kit does not
+ * cover: the operational header grid, the train card view, the movement timeline, the
+ * command log, the asset search list, the health matrix and the platform board.
+ *
+ * WHY THESE ARE NOT IN components.css: each one belongs to exactly one page and has one
+ * caller. Putting them in the kit would imply WS4 should reuse them, and they are not
+ * general enough for that. Everything here still resolves to the tokens in theme.css, so
+ * a tone change propagates here too.
+ */
+
+/* ------------------------------------------- the full operational header (overview) */
+.ophdr { display: grid; grid-template-columns: minmax(240px, 1fr) minmax(320px, 1.4fr); gap: var(--gap); }
+.ophdr__title h2 { font-size: 1.05rem; }
+.ophdr__title p { font-size: 0.78rem; margin-top: 3px; }
+.ophdr__note { grid-column: 1 / -1; font-size: 0.71rem; margin: 0; }
+.kv--ophdr { grid-template-columns: minmax(130px, 42%) 1fr; row-gap: 3px; }
+@media (max-width: 900px) { .ophdr { grid-template-columns: 1fr; } }
+
+/* ----------------------------------------------- the map host (overview / network) */
+.sch-host { min-height: 260px; }
+.card--map { flex: 1 1 auto; }
+.card--map .card__body { display: flex; min-height: 0; }
+.card--map .sch-host { flex: 1 1 auto; display: flex; }
+.card--map .sch-wrap { flex: 1 1 auto; }
+
+/* --------------------------------------------------- infrastructure health matrix */
+.health { width: 100%; }
+.health__n { font-weight: 700; }
+.health__n--normal   { color: var(--ok); }
+.health__n--degraded { color: var(--warn); }
+.health__n--faulty   { color: var(--critical); }
+.health__n--unknown  { color: var(--unknown); }
+.health__legend { margin-top: 8px; }
+
+/* ---------------------------------------------------------- asset search (network) */
+.assetlist { display: flex; flex-direction: column; gap: 2px; max-height: 260px; overflow: auto; }
+.assetlist__item {
+  display: grid; grid-template-columns: 74px 110px 1fr; gap: 8px; align-items: center;
+  background: none; border: 0; border-radius: var(--r-sm);
+  padding: 4px 7px; text-align: left; cursor: pointer; font-size: 0.78rem;
+}
+.assetlist__item:hover { background: var(--surface-2); }
+.assetlist__type {
+  font-size: 0.6rem; letter-spacing: 0.05em; text-transform: uppercase;
+  color: var(--text-faint); border: 1px solid var(--border); border-radius: 2px;
+  padding: 0 4px; text-align: center;
+}
+.assetlist__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* -------------------------------------------------------- the card view (trains) */
+.traincards { display: grid; grid-template-columns: repeat(auto-fill, minmax(238px, 1fr)); gap: 9px; }
+.traincard {
+  display: flex; flex-direction: column; gap: 6px;
+  background: var(--surface-2); border: 1px solid var(--border);
+  border-left: 3px solid var(--border); border-radius: var(--r);
+  padding: 9px 10px; text-align: left; cursor: pointer;
+}
+.traincard:hover { background: var(--surface-3); }
+.traincard.is-selected { border-left-color: var(--active); box-shadow: inset 0 0 0 1px var(--active); }
+.traincard__head { display: flex; align-items: center; justify-content: space-between; gap: 7px; }
+.traincard__num { font-size: 0.95rem; font-weight: 700; }
+.traincard__row { display: flex; gap: 5px; flex-wrap: wrap; min-height: 20px; }
+.traincard .kv { font-size: 0.74rem; grid-template-columns: 66px 1fr; }
+
+/* ------------------------------------------------- movement timeline (trains page) */
+.timeline { list-style: none; margin: 0; padding: 0 0 0 4px; max-height: 300px; overflow: auto; }
+.timeline__item {
+  display: grid; grid-template-columns: 62px 12px 1fr; gap: 7px; align-items: baseline;
+  padding: 3px 0; font-size: 0.77rem;
+}
+.timeline__time { color: var(--text-muted); font-size: 0.72rem; }
+.timeline__dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--active); justify-self: center; align-self: center;
+}
+.timeline__body { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.timeline__detail { color: var(--text-muted); }
+
+/* --------------------------------------------------- command log (trains page) */
+.cmdlog {
+  background: var(--bg-sunken); border: 1px solid var(--border);
+  border-radius: var(--r-sm); padding: 7px 9px;
+}
+.cmdlog .kv { margin-top: 6px; font-size: 0.74rem; }
+.reasons { margin: 0; padding-left: 16px; }
+.reasons li { margin: 1px 0; }
+
+/* ------------------------------------------------- platform board (stations page) */
+.pfboard { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--gap); }
+.pfboard__station { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.pfboard__name {
+  display: flex; gap: 7px; align-items: baseline;
+  background: none; border: 0; border-bottom: 1px solid var(--border);
+  padding: 0 0 4px; color: var(--text); cursor: pointer; text-align: left;
+  font-size: 0.84rem; font-weight: 600;
+}
+.pfboard__name:hover { color: var(--active); }
+.pfslot {
+  background: var(--surface-2); border: 1px solid var(--border);
+  border-left: 3px solid var(--st-UNKNOWN); border-radius: var(--r-sm);
+  padding: 6px 8px; cursor: pointer;
+  display: flex; flex-direction: column; gap: 3px;
+}
+.pfslot:hover { background: var(--surface-3); }
+.pfslot[data-state="CLEAR"]    { border-left-color: var(--st-CLEAR); }
+.pfslot[data-state="OCCUPIED"] { border-left-color: var(--st-OCCUPIED); }
+.pfslot[data-state="RESERVED"] { border-left-color: var(--st-RESERVED); }
+.pfslot[data-state="BLOCKED"]  { border-left-color: var(--st-BLOCKED); }
+.pfslot[data-state="FAULT"]    { border-left-color: var(--st-FAULT); }
+.pfslot[data-state="UNKNOWN"]  { border-left-color: var(--st-UNKNOWN); }
+.pfslot__head { display: flex; align-items: center; justify-content: space-between; gap: 7px; }
+.pfslot__name { font-weight: 600; font-size: 0.8rem; }
+.pfslot__meta { font-size: 0.7rem; display: flex; gap: 8px; }
+.pfslot__train { font-size: 0.76rem; display: flex; gap: 6px; align-items: center; }
+
+/* ------------------------------------------------------- a clickable detail row */
+.linkrow {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  background: var(--bg-sunken); border: 1px solid var(--border-soft);
+  border-radius: var(--r-sm); padding: 4px 8px;
+  font-size: 0.77rem; text-align: left; color: inherit; width: 100%;
+}
+button.linkrow { cursor: pointer; }
+button.linkrow:hover { background: var(--surface-2); border-color: var(--border); }

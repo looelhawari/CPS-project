@@ -1,0 +1,21 @@
+# .dockerignore — applies to the REPO-ROOT build context, which only the `plc`
+# (SEC) service uses. Every other service builds from its own subdirectory and so
+# never reads this file.
+#
+# Why a whitelist: the SEC image needs exactly four trees (the simulation engine,
+# the API package, the topology, and its own infra/plc scripts). Without this file
+# Docker tars the whole repository into the daemon on every build — slow, and it
+# FAILS outright if any file is locked. It did: an open PowerPoint leaves a
+# `~$...pptx` lock in submission/ that cannot be read, which aborted the build with
+# "unexpected EOF". A build must not depend on whether someone has a document open.
+**
+
+!infra/plc/**
+!infra/railway/sim/**
+!infra/railway/api/**
+!infra/railway/topology/**
+
+# ...but never ship caches, dev stubs' bytecode or editor lock files.
+**/__pycache__/**
+**/*.pyc
+**/~$*

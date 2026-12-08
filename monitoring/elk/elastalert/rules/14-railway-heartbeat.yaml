@@ -1,0 +1,19 @@
+# Railway — the SEC source went silent (comms loss / monitoring failure). A
+# flatline scoped to the railway source only, so the alert names the railway feed
+# rather than any source (that is rule 09). Catches scenario 18: loss of comms
+# drives the restrictive state (I8) AND the SIEM notices the silent source.
+# Lab timeframe 2m; production uses 5m (stated in the paper).
+name: "RAILHB railway source silent"
+type: flatline
+index: otgw-*
+threshold: 1
+timeframe: { minutes: 2 }
+query_key: fields.source_id.keyword
+use_terms_query: true
+doc_type: _doc
+realert: { seconds: 5 }
+filter:
+- query:
+    query_string:
+      query: 'fields.source_id.keyword:railway'
+alert: [debug]

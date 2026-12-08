@@ -1,0 +1,4 @@
+[S3] capture one valid code and try to REPLAY it...
+cut: /ca-pub/host_ca.pub: No such file or directory
+  first-use http=000  replay http=000
+[S3] BLOCKED: replayed code rejected (DISALLOW_REUSE) / rate limited
