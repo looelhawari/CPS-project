@@ -40,3 +40,8 @@ __pycache__/
 
 # PowerShield runtime state
 powershield/**/state/
+
+# Frontend build artifacts and dependencies
+powershield/platform/frontend/node_modules/
+powershield/platform/frontend/dist/
+powershield/platform/frontend/tsconfig.tsbuildinfo

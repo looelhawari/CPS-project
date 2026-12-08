@@ -1,5 +1,12 @@
 # PowerShield OT — Phase 0 Audit & Phase 1 Architecture Proposal
 
+> **Amended 2026-12-08 after measurement.** Phase 2 was approved (see
+> [ADR-000](ADR-000-approved-decisions.md)) and two spikes then measured things this
+> document had estimated. Four claims below are superseded; each is corrected in
+> **§G Corrections from measurement** at the end, and §G wins wherever it disagrees
+> with the text above it. The original wording is left intact rather than quietly
+> edited, so the estimate and the measurement can be compared.
+
 **Status:** Phase 0 (audit) complete · Phase 1 (architecture) proposed · **awaiting owner approval at the Phase 2 gate before any implementation.**
 **Scope:** software-only, Docker-Compose-first, laptop-scale (Windows 11 + WSL2, 16 GB RAM).
 **Method:** static repo audit (no code changed, lab not run — Docker was down) + current technology research. Historical results are treated as historical.
@@ -144,3 +151,126 @@ A full **network communication matrix** (src/dst zone, asset, protocol, port, di
 8. **Effort expectations.** This is a multi-week build. Confirm which phases matter most for your deliverable so I can sequence for value.
 
 **Nothing will be implemented until you approve this architecture and answer the decisions above (Phase 2 gate).**
+
+---
+
+## G. Corrections from measurement (2026-12-08)
+
+Two spikes measured what sections C, D and F had estimated. Where this section
+disagrees with anything above, **this section is correct**. Sources:
+[`SPIKE_iec61850.md`](SPIKE_iec61850.md) and the Phase 3/4 slice in
+[`PHASE3_4_SLICE.md`](PHASE3_4_SLICE.md).
+
+### G.1 The RAM budget was wrong — and it is the only item needing a decision
+
+> §D said: *"continuous footprint ≈ 9–12 GB"* on a 16 GB laptop.
+
+Measured, and confirmed independently:
+
+```
+Windows physical RAM                       15.34 GB
+Docker Desktop / WSL2 VM  MemTotal          7.43 GiB  (7 790 808 kB)
+                          nproc                   8
+%UserProfile%\.wslconfig              does not exist  -> WSL2 default (~50% of RAM)
+```
+
+**Docker gets 7.43 GiB, not 16 GB.** A 9–12 GB continuous footprint does not fit, so
+the figure in §D is withdrawn. Two ways forward:
+
+| Option | Effect | Cost |
+|---|---|---|
+| **A — re-scope to fit 7.43 GiB** *(recommended)* | No machine change. ELK heap capped at 1 GB, Kibana / Zeek / Suricata / ML training / attack range strictly on-demand. | The "Full Security Platform" profile becomes a sequence of profiles rather than one simultaneous stack. |
+| B — raise the VM allocation | Create `%UserProfile%\.wslconfig` with `[wsl2]` `memory=11GB`. **Requires `wsl --shutdown`, which kills every running container.** | Leaves ~4 GB for Windows itself. |
+
+Option A is recommended because the 9–12 GB estimate was pessimistic rather than
+the constraint being too small. Measured so far: the PowerShield slice (5 services)
+**136 MiB total**; ten simulated IEDs extrapolate to **~100 MiB**. ELK dominates
+everything else. **This is an owner decision — nothing has been changed on the machine.**
+
+### G.2 GOOSE is easier than planned, and the capability ask shrinks
+
+> §C.1/§D said: zone E needs *"`NET_RAW`/macvlan"*, and §D hedged on whether L2
+> multicast traverses a Docker bridge.
+
+Verified: **GOOSE (ethertype 0x88B8) traverses a plain user-defined Docker bridge**,
+proven three ways — subscriber decode, independent `tcpdump` hex, and in both the C
+and Python implementations. SV (0x88BA) traverses it too.
+
+* **`NET_RAW` is necessary and sufficient.** Proven by negative control: with
+  `cap_drop: ALL` and no `NET_RAW`, publisher and subscriber both fail.
+* **`NET_ADMIN` is not needed. `macvlan` is not needed. `--privileged` was never used.**
+  Strike both from §C.1. MMS-only IEDs need nothing beyond `NET_BIND_SERVICE` (and not
+  even that above port 1024).
+* macvlan is additionally *undesirable*: it would put the simulated process bus on the
+  same L2 segment as the WSL2 uplink, so frames could leave the laptop — which would
+  breach hard constraint 1. It is kept only as a labelled, never-executed fallback.
+
+### G.3 Process-bus containment is a topology control, not a firewall rule
+
+Verified by negative control: a GOOSE publisher on bridge `iso_a` reached a subscriber
+on `iso_a` (3/3 frames) and **not** an identical subscriber on `iso_b` (0 frames).
+One Docker bridge = exactly one L2 broadcast domain.
+
+Two consequences that must appear in the network communication matrix:
+
+1. Station bus and process bus are isolated **for free**, with no VLANs, no macvlan and
+   no nftables rules.
+2. **fw1/fw2 cannot filter GOOSE or SV at all** — these frames carry no IP header, so
+   `br_netfilter` and Docker's isolation chains never see them. Process-bus containment
+   must therefore be claimed as a *topology* control. Any statement that the firewalls
+   mediate process-bus traffic would be false.
+
+### G.4 Sampled Values at full rate is a NO-GO — the §D fallback is now the plan
+
+> §D hedged: *"SV is CPU-heavy → 1–2 streams/synthesize"*.
+
+Measured on a purpose-written C publisher at 4000 Hz for 20 s:
+
+```
+achieved_rate_hz   : 3998.7   (target 4000)      <- throughput is fine
+mean_lateness_us   : 3293.0   (= ~13 sample periods against a 250 us budget)
+max_lateness_us    : 47229.7
+frames_late_gt_1T  : 39602 (49.50%)
+cost               : ~1.2 of the 8 available cores for one publisher + one subscriber
+```
+
+Half the frames miss their slot by more than a full sample period; mean jitter is two
+orders of magnitude outside what a 9-2LE consumer expects. Dropping to 1 kHz still
+leaves 1.6 ms mean lateness. The cause is environmental — WSL2 has no PREEMPT_RT —
+and is not fixable by tuning our code.
+
+**Decision: synthesize SV from phasors.** Real SV is permitted only as adversary/IDS
+test traffic — at most one stream, on demand, at reduced rate, and always described as
+*"reduced-rate SV traffic for protocol monitoring"*. **Protection logic reads the
+pandapower phasor state and never an SV stream.**
+
+### G.5 Three implementation facts that change how code gets written
+
+1. **libIEC61850 v1.6.2.1's Python bindings are broken out of the box.** `import
+   pyiec61850` dies with `undefined symbol: GoosePublisher_createRemote`, because the
+   headers declare the R-GOOSE constructors unconditionally while the sources are only
+   compiled with mbedtls present. A 2-line SWIG `%ignore` patch fixes it; we do not
+   need R-GOOSE. Also: the upstream bindings expose **no SV symbols at all**, so any SV
+   work must be C or `pyiec61850-ng`.
+   *This is the clearest possible illustration of hard constraint 15: the build was
+   green and the container started, and the thing was unusable. Only `import` found it.
+   The IED health check is therefore "imports its bindings and completes one MMS
+   transaction", not "container is up".*
+2. **GOOSE is 802.1Q-tagged by default** (`vlanPriority 4`, `vlanId 0`). Capture filters
+   and the monitoring decoder must accept both the tagged and bare forms.
+3. **`stNum` is the application's responsibility** — `GoosePublisher_publish()` only
+   increments `sqNum`. This cuts both ways: the IED simulation must increment `stNum` on
+   every dataset change to be wire-correct, **and** `stNum`/`sqNum` monotonicity is
+   exactly what the planned spoof/replay detector keys on. A sloppy publisher would
+   manufacture false positives in our own detection evaluation.
+
+### G.6 Toolchain facts about this machine
+
+* **No BuildKit/buildx** — `docker build --progress=plain` fails with `unknown flag`.
+  No `# syntax=` directives, no `--mount=type=cache` in any Dockerfile.
+* **No Compose CLI plugin** — `docker compose` returns `unknown command`, while the
+  plugin binary is present and the engine is healthy (29.4.1). Standalone
+  **`docker-compose` v5.1.3** works and was used throughout.
+  **This affects the existing lab**: `integration/*.sh` and the attack console all use
+  `COMPOSE="docker compose"` and would fail in this state. Re-check after a full Docker
+  Desktop restart before any demo.

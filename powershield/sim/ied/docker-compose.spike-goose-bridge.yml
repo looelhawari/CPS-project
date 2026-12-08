@@ -1,0 +1,62 @@
+# PowerShield OT spike — GOOSE over a plain user-defined Docker bridge.
+#
+# Hypothesis under test: a Linux bridge floods unknown/multicast L2 frames,
+# and IGMP snooping does not apply to a non-IP ethertype, so GOOSE (0x88B8)
+# multicast to 01:0c:cd:01:00:01 should reach every container on the bridge.
+#
+#   docker compose -f docker-compose.spike-goose-bridge.yml up --abort-on-container-exit
+#
+# goose-sub is the oracle: it exits 0 only if it actually decoded >= 3 frames.
+# goose-tap is independent confirmation (tcpdump filtering on ether proto 0x88b8).
+#
+# Capabilities: NET_RAW only. No --privileged, no NET_ADMIN needed for
+# AF_PACKET send/receive; NET_ADMIN would only be needed to reconfigure the
+# interface itself.
+name: pshld-spike-goose-bridge
+
+x-ied: &ied
+  image: powershield/ied:1.6.2.1
+  networks: [process_bus]
+  cap_drop: ["ALL"]
+  cap_add: ["NET_RAW"]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  goose-pub:
+    <<: *ied
+    container_name: pshld-goose-pub
+    command:
+      - python3
+      - /app/ied/goose_pub.py
+      - --iface=eth0
+      - --interval=0.5
+      - --toggle-period=4
+      - --seconds=45
+
+  goose-sub:
+    <<: *ied
+    container_name: pshld-goose-sub
+    depends_on: [goose-pub]
+    command:
+      - sh
+      - -c
+      - "sleep 2 && python3 /app/ied/goose_sub.py --iface=eth0 --timeout=25 --min-frames=5"
+
+  # Independent confirmation. tcpdump always drops privileges to its own user,
+  # so unlike an IED it additionally needs SETUID/SETGID. It is a diagnostic
+  # container, not part of the simulated substation.
+  goose-tap:
+    image: powershield/ied:1.6.2.1
+    container_name: pshld-goose-tap
+    networks: [process_bus]
+    depends_on: [goose-pub]
+    cap_drop: ["ALL"]
+    cap_add: ["NET_RAW", "SETUID", "SETGID"]
+    command:
+      - sh
+      - -c
+      - "tcpdump -i eth0 -e -nn -c 5 -XX 'ether proto 0x88b8' || echo 'TAP: no 0x88B8 frames captured'; sleep 600"
+
+networks:
+  process_bus:
+    driver: bridge

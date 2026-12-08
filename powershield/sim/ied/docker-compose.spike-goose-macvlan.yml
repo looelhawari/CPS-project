@@ -1,0 +1,57 @@
+# ============================================================================
+# STATUS: UNVERIFIED. This file was NEVER EXECUTED.
+# The plain user-defined bridge carried GOOSE (0x88B8) successfully, so this
+# fallback was not needed and therefore not tested. Do not treat it as known
+# working. See docs/powershield/SPIKE_iec61850.md for what WAS verified.
+# ============================================================================
+# PowerShield OT spike — GOOSE over a macvlan network (fallback #1).
+#
+# Only needed if a plain bridge does NOT carry ethertype 0x88B8 multicast.
+# macvlan attaches each container directly to a parent interface of the Docker
+# host (under Docker Desktop that host is the WSL2 VM, whose uplink is usually
+# eth0), so containers share one L2 broadcast domain.
+#
+# Caveat recorded for the architecture: a macvlan network puts the simulated
+# process bus on the SAME L2 segment as the host uplink, i.e. frames can leave
+# the laptop onto the real LAN. For PowerShield that violates the "everything
+# stays inside Docker" constraint unless the parent is a dummy interface.
+# Prefer the bridge if it works.
+#
+#   PROCESS_BUS_PARENT=eth0 docker compose -f docker-compose.spike-goose-macvlan.yml up --abort-on-container-exit
+name: pshld-spike-goose-macvlan
+
+x-ied: &ied
+  image: powershield/ied:1.6.2.1
+  networks: [process_bus_macvlan]
+  cap_drop: ["ALL"]
+  cap_add: ["NET_RAW"]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  goose-pub:
+    <<: *ied
+    container_name: pshld-mv-goose-pub
+    command:
+      - python3
+      - /app/ied/goose_pub.py
+      - --iface=eth0
+      - --interval=0.5
+      - --seconds=45
+
+  goose-sub:
+    <<: *ied
+    container_name: pshld-mv-goose-sub
+    depends_on: [goose-pub]
+    command:
+      - sh
+      - -c
+      - "sleep 2 && python3 /app/ied/goose_sub.py --iface=eth0 --timeout=25 --min-frames=5"
+
+networks:
+  process_bus_macvlan:
+    driver: macvlan
+    driver_opts:
+      parent: ${PROCESS_BUS_PARENT:-eth0}
+    ipam:
+      config:
+        - subnet: 10.61.85.0/24

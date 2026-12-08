@@ -165,6 +165,20 @@ services:
     security_opt: ["no-new-privileges:true"]
     mem_limit: 128m
 
+  ps-console:
+    build:
+      context: ./platform/frontend
+    networks:
+      ps_mon_net: { ipv4_address: 10.10.8.14 }
+    # The console is the operator's view. Loopback-bound like every other
+    # admin-plane port in this project.
+    ports: ["127.0.0.1:8099:8080"]
+    depends_on:
+      ps-backend: { condition: service_healthy }
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+
 # ----------------------------------------------------------------------------
 # Networks. Both `internal: true` where possible: Docker then adds no NAT and
 # no outside route, so the only way between zones would be a multi-homed

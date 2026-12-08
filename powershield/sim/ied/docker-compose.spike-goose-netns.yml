@@ -1,0 +1,52 @@
+# ============================================================================
+# STATUS: UNVERIFIED. This file was NEVER EXECUTED.
+# The plain user-defined bridge carried GOOSE (0x88B8) successfully, so this
+# fallback was not needed and therefore not tested. Do not treat it as known
+# working. See docs/powershield/SPIKE_iec61850.md for what WAS verified.
+# ============================================================================
+# PowerShield OT spike — GOOSE via a shared network namespace (fallback #2).
+#
+# Only needed if neither bridge nor macvlan carries 0x88B8.
+#
+# HONESTY NOTE: this does not prove L2 multicast *traverses a network*. The
+# subscriber sees the publisher's frames because an AF_PACKET socket in the
+# same netns also receives locally OUTGOING frames (PACKET_OUTGOING), not
+# because anything was switched. It is a valid way to co-locate a publisher
+# and a monitoring subscriber ("process-bus tap in a sidecar"), but it breaks
+# the "one IED = one container with its own identity" property, because every
+# attached container shares one IP stack and one set of ports.
+#
+#   docker compose -f docker-compose.spike-goose-netns.yml up --abort-on-container-exit
+name: pshld-spike-goose-netns
+
+services:
+  goose-pub:
+    image: powershield/ied:1.6.2.1
+    container_name: pshld-ns-goose-pub
+    networks: [process_bus_ns]
+    cap_drop: ["ALL"]
+    cap_add: ["NET_RAW"]
+    security_opt: ["no-new-privileges:true"]
+    command:
+      - python3
+      - /app/ied/goose_pub.py
+      - --iface=eth0
+      - --interval=0.5
+      - --seconds=45
+
+  goose-sub:
+    image: powershield/ied:1.6.2.1
+    container_name: pshld-ns-goose-sub
+    depends_on: [goose-pub]
+    network_mode: "container:pshld-ns-goose-pub"
+    cap_drop: ["ALL"]
+    cap_add: ["NET_RAW"]
+    security_opt: ["no-new-privileges:true"]
+    command:
+      - sh
+      - -c
+      - "sleep 2 && python3 /app/ied/goose_sub.py --iface=eth0 --timeout=25 --min-frames=5"
+
+networks:
+  process_bus_ns:
+    driver: bridge
