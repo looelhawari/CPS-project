@@ -1,0 +1,41 @@
+# PowerShield OT -- electrical simulation service
+# Fully pinned, including transitive dependencies, for reproducible images.
+# Resolved and verified against Python 3.12 on 2026-12-08.
+#
+# The service itself uses only the Python standard library (http.server,
+# json, threading, urllib) plus pandapower. No web framework, no ORM.
+#
+# pandapower 3.5.6 is the current stable release (checked on PyPI 2026-12-08).
+# numba is deliberately NOT installed: it was benchmarked on this model and
+# gave no useful speed-up (median runpp 264 ms with numba vs 278 ms without),
+# while adding ~70 MB to the image. Warm-starting the load flow from the
+# previous solution is what actually made it fast (median ~175 ms).
+
+pandapower==3.5.6
+
+# --- pandapower's declared dependencies (pinned) ---
+numpy==2.3.5
+pandas==2.3.3
+scipy==1.18.1
+networkx==3.7
+packaging==26.4
+tqdm==4.70.1
+colorama==0.4.6
+deepdiff==9.2.1
+geojson==3.3.0
+typing_extensions==4.16.0
+pandera==0.36.0
+
+# --- transitive dependencies (pinned) ---
+annotated-types==0.8.0
+cachebox==6.2.11
+mypy_extensions==1.2.0
+orderly-set==5.5.0
+pydantic==2.14.4
+pydantic_core==2.50.5
+python-dateutil==4.0.0
+pytz==2026.6
+typeguard==4.7.0
+typing-inspect==0.9.0
+typing-inspection==0.4.5
+tzdata==2026.6

@@ -26,6 +26,30 @@ name: powershield
 
 services:
   # --------------------------------------------------------------------------
+  # One-shot: prepare the event drop directory.
+  #
+  # A fresh Docker volume is root-owned 0755, but both producers run unprivileged
+  # (uid 10001 electrical, uid 10002 protection) and would fail to write. Rather
+  # than coupling the two images to a shared uid/gid, the directory is made
+  # sticky world-writable exactly like /tmp: each producer creates and appends
+  # its own file, and the sticky bit stops either from removing or replacing the
+  # other's. Zone F mounts the same volume READ-ONLY, so nothing in the
+  # monitoring zone can write here at all.
+  # --------------------------------------------------------------------------
+  ps-eventdir:
+    image: busybox:1.37
+    command:
+      - sh
+      - -c
+      - "mkdir -p /var/log/powershield && chmod 1777 /var/log/powershield && ls -ld /var/log/powershield"
+    volumes:
+      - ps_events:/var/log/powershield
+    network_mode: none          # it only touches a volume; it needs no network
+    restart: "no"
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 32m
+
+  # --------------------------------------------------------------------------
   # ZONE E — the industrial twin. No security logic lives here.
   # --------------------------------------------------------------------------
   ps-electrical:
@@ -38,10 +62,21 @@ services:
       - PS_EVENT_SINK=/var/log/powershield/electrical.ndjson
     volumes:
       - ps_events:/var/log/powershield          # rw: this is a producer
+    depends_on:
+      ps-eventdir: { condition: service_completed_successfully }
     networks:
       ps_process_bus: { ipv4_address: 10.10.5.10 }
-    # Bench access only, loopback-bound. Not reachable off the host.
-    ports: ["127.0.0.1:9101:9101"]
+    # NO published port, deliberately. ps_process_bus is `internal: true`, so
+    # the twin is unreachable from the host and from every other zone — which is
+    # the point. Reach it for bench work with:
+    #   docker-compose -f powershield/compose.powershield.yaml exec ps-electrical \
+    #     python verify.py --base http://127.0.0.1:9101
+    #
+    # (A `ports:` entry here would be worse than useless: Docker SILENTLY IGNORES
+    # port publishing on an internal network, so it would appear in the file,
+    # appear to grant access, and quietly do nothing. It was removed for exactly
+    # that reason. Operator access to process data is via the console in zone F,
+    # which receives it over the read-only volume.)
     restart: unless-stopped
     security_opt: ["no-new-privileges:true"]
     mem_limit: 768m
@@ -63,8 +98,11 @@ services:
       - ps_events:/var/log/powershield          # rw: this is a producer
     networks:
       ps_process_bus: { ipv4_address: 10.10.5.11 }
-    ports: ["127.0.0.1:9102:9102"]
+    # No published port, same reason as ps-electrical above. Relay state is read
+    # with: docker-compose ... exec ps-protection python -c "..." or via the
+    # events it writes to the shared volume.
     depends_on:
+      ps-eventdir: { condition: service_completed_successfully }
       ps-electrical: { condition: service_healthy }
     restart: unless-stopped
     security_opt: ["no-new-privileges:true"]
@@ -153,7 +191,11 @@ services:
       # legitimate protection operation. The trade-off is documented in
       # detector.py and must be reported with any detection-rate figure.
       - PS_CAUSE_WINDOW_S=15.0
-      - PS_CLEAR_TIMEOUT_S=6.0
+      - PS_CLEAR_TIMEOUT_S=20.0
+      # Breaker openings are judged only after this delay, so a trip arriving
+      # from a different producer file still counts as corroboration. This
+      # delay is part of the rules" detection latency and must be reported.
+      - PS_JUDGE_DELAY_S=20.0
       - PS_AUTO_RESPOND=1
     volumes:
       - ps_detstate:/state

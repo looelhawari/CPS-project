@@ -158,6 +158,11 @@ class Incident(Base):
     severity: Mapped[int] = mapped_column(Integer, default=50)
     title: Mapped[str] = mapped_column(String(255))
     summary: Mapped[str] = mapped_column(Text, default="")
+    # Severity of the single worst *detection* in this incident, before the
+    # multi-stage bonus is applied to `severity`. Kept separately so the title
+    # tracks the worst contributing rule: comparing against `severity` would
+    # let the bonus outrank every later detection and freeze the headline.
+    worst_detection_severity: Mapped[int] = mapped_column(Integer, default=0)
     # MITRE ATT&CK for ICS style progression, e.g. initial_access -> ... -> impact
     kill_chain_stage: Mapped[str] = mapped_column(String(64), default="unknown")
     stages_seen: Mapped[list] = mapped_column(JSONB, default=list)

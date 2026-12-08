@@ -186,6 +186,78 @@ asset        : CB_F4 | process_impact: True
    mitre_ics: ['T0855', 'T0831']
 ```
 
+### 4.1 The above was not enough, and the live loop proved it
+
+The discrimination test in §4 passed while the engine was still wrong. It fed the
+detector events in causal order, because that is the order they are written in by
+hand. The first run against the **live** loop — a real pandapower fault, a real IDMT
+trip, a real breaker operation — produced **two false positives on a textbook
+protection operation**.
+
+The cause was an ordering assumption in the ingest path, which no test in §4 could
+reach. The full diagnosis, the four-part fix (deferred judgement, symmetric
+causality memory, batch ordering by timestamp, and a clearance timeout that can no
+longer be set below the causality window) and the reason it stayed hidden are in
+[`EVIDENCE_INTEGRITY.md` EI-004](EVIDENCE_INTEGRITY.md). It is recorded there rather
+than summarised away here because the lesson is the valuable part: *tests written
+from the same mental model as the code cannot falsify that model.*
+
+**Re-verified in both directions** against the live loop. Relaxing a rule until the
+false positive disappears is not a fix, so the benign case and all three attack
+cases were re-run:
+
+| # | Stimulus | Expected | Observed |
+| --- | --- | --- | --- |
+| A | Legitimate 3ph fault at `BUS_F2` → trip → breaker clears | no detection | `opened and is explained (relay=IED_F2_PROT, 0.35s ago)` — **0 detections** |
+| B | `CB_F3` opened `source=hmi`, healthy system | PS-PROC-001 | fired, sev 90 |
+| C | `CB_F4` opened `source=protection`, no trip | PS-PROC-002 | fired, sev 95 |
+| D | Real fault at `BUS_F3`, `CB_F3` mechanism failed | PS-PROC-003 | fired 25 s after the trip, sev 85 |
+| E | PS-PROC-001 then PS-PROC-002 on one breaker | one incident, headline = worse rule | incident 9, title escalated |
+
+Case D required a capability the twin did not have: a breaker that acknowledges a
+command and does not move. `POST /breaker_mechanism` now models that, because
+`PS-PROC-003` had until then **never fired correctly** — only as the false positive
+above. The rule is deliberately *not* keyed on the twin's resulting
+`breaker_failed_to_operate` event, since a trip command blocked on the wire
+produces no such event at all.
+
+Two consequences worth stating plainly:
+
+* **The timing constants are not independent.** `PS_CLEAR_TIMEOUT_S` must exceed
+  `PS_CAUSE_WINDOW_S`, or the engine can only generate false positives. The detector
+  warns at startup if they are ever configured otherwise.
+* **The twin's new capability is a plant control, not a protection one.** It is
+  readable at `GET /breaker_mechanism` and deliberately **absent from `GET /state`**,
+  which is the endpoint the protection module polls. A relay must not be able to
+  look up whether a breaker will actually operate; it can only infer that from the
+  current it asked to be interrupted. This keeps hard constraint 4 intact.
+
+### 4.2 The incident headline tracks the worst rule, not the first
+
+Found while verifying case E. Incident correlation groups detections on one asset,
+but the title was frozen at whichever detection opened the incident — so a chain
+that began with `PS-PROC-001` (severity 90) and escalated to `PS-PROC-002`
+(severity 95) still advertised the lesser finding in the incident list, which is
+the only text an analyst sees while triaging.
+
+The incident now carries `worst_detection_severity` and re-titles when a more
+severe detection joins. It is tracked separately from `severity` on purpose:
+`severity` also receives the multi-stage escalation bonus, and comparing against it
+would let that bonus outrank every later detection and freeze the headline again.
+
+```
+after PS-PROC-001 (sev 90):  id 9 | severity 90 | worst 90 | Breaker opened with no electrical cause
+after PS-PROC-002 (sev 95):  id 9 | severity 95 | worst 95 | Breaker command forged as protection-originated
+```
+
+Adding the column needed a schema change against a database already holding
+evidence. `create_all` creates missing tables but never alters an existing one, so
+the column would have been silently absent. `db.py` now applies a short list of
+idempotent additive statements and seeds the new column from the detections already
+on record — verified non-destructive, all 8 prior incidents intact with correct
+values (incident 6: `severity 100`, `worst 95` — the multi-stage bonus correctly
+excluded). This is **not** a migration system; see limitation 11.
+
 ## 5. The Tier-1 playbook, and what it deliberately does not do
 
 `PB-PROC-EVIDENCE` runs automatically on a process-aware detection:
@@ -244,11 +316,12 @@ produces backpressure rather than data loss.
 
 ## 8. Honest limitations
 
-1. **`ps-electrical` is not in this commit.** It is being built separately; the
-   HTTP contract it must satisfy is frozen and documented in the compose file and in
-   `service.py`. Until it lands, the protection loop and detection rules have been
-   verified against **injected events matching that contract**, not against a live
-   pandapower model. That is a real gap, stated plainly.
+1. ~~**`ps-electrical` is not in this commit.**~~ **Closed.** The twin is in and the
+   loop has been exercised end to end against a live pandapower 3.5.6 model: a 3ph
+   fault at `BUS_F1` drove feeder current from 0.119 kA to 6.178 kA (×51.9), the
+   ANSI 50 element tripped, `CB_F1` opened, the faulted feeder was isolated and the
+   20 kV busbar recovered from 0.7008 pu to 1.0117 pu. Closing this gap is what
+   exposed EI-004 — see §4.1. The remaining physics limitations are item 6 below.
 2. **No IEC 61850 yet.** Breaker commands in this slice carry a `source` field
    rather than arriving as MMS or GOOSE. `PS-PROC-002` therefore catches a forged
    *claim* of protection origin, not a cryptographically or protocol-level forged
@@ -264,16 +337,28 @@ produces backpressure rather than data loss.
 6. **Protection timing is not protection-grade.** Default tick is 5 Hz for the relay
    loop and 2 Hz for the twin; no CT/VT transients, no harmonic restraint, no
    directional or differential elements. Trip times below ~1 tick cannot be resolved.
-7. **No schema migrations.** Tables are created with `metadata.create_all`, which is
-   adequate for a single-node lab and would need Alembic for anything more.
+7. **No schema migrations.** Tables are created with `metadata.create_all` plus a
+   short list of idempotent `ADD COLUMN IF NOT EXISTS` statements in `db.py` (§4.2).
+   That covers **added columns only** — a rename or a retype would be silently
+   skipped against an existing database. Alembic is needed for anything more.
 8. **No authentication on the platform API.** It is bound to `127.0.0.1` only. API
    authentication is Phase 5 work and must be closed before the Phase 10 checklist.
 9. **ELK is not yet wired to this project.** The slice uses its own Postgres event
    store; integration with the existing ELK stack is a later, explicit step.
 10. **Detection metrics have not been measured.** Rules were exercised with
-    hand-built positive and negative cases, which demonstrates the mechanism but is
-    not a precision/recall/FPR evaluation. Those numbers come from the Phase 9
+    hand-built positive and negative cases plus the five live cases in §4.1, which
+    demonstrates the mechanism but is not a precision/recall/FPR evaluation. Five
+    cases is not a false-positive rate, and EI-004 is a standing reminder that the
+    benign cases are the ones that find defects. Those numbers come from the Phase 9
     experiments and will not be quoted before then.
+11. **No breaker-failure protection (ANSI 50BF).** The twin can now model a breaker
+    that fails to operate and the detector reports it, but nothing clears the fault:
+    graded upstream backup needs tens of seconds at the currents involved. The
+    protection scheme is therefore not complete, and must not be described as such.
+12. **Judgement is deferred by 20 s.** Detection of a breaker anomaly is now
+    deliberately delayed by `PS_JUDGE_DELAY_S` so corroborating evidence can arrive
+    (§4.1). This is a correctness-for-latency trade made knowingly: any MTTD quoted
+    for these rules must state that it includes the deferral.
 
 ## 9. Environment note
 

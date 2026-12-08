@@ -27,6 +27,19 @@ Rules implemented
 
 Deliberate limits, stated rather than hidden
 --------------------------------------------
+* **These rules cannot tell an attacker from a maintenance crew.** PS-PROC-001
+  fires on a breaker opening with no electrical cause — which is exactly what a
+  legitimate operator switching for maintenance also looks like from here. The
+  missing input is authorization context (who was authenticated, through which
+  session, holding which just-in-time grant), which arrives with the identity
+  plane in phase 5. Until then this rule's precision on an operational system
+  would be poor, and no precision figure should be quoted for it.
+* **Judgement is deferred by ``PS_JUDGE_DELAY_S`` (default 20 s)** and that delay
+  is part of these rules' detection latency. It must be included in any reported
+  MTTD, not subtracted from it.
+* **Parked judgements live in memory only.** A detector restart loses any
+  breaker-opening still inside its deferral window, so that opening is never
+  judged. The cursor survives a restart; the pending queue does not.
 * The correlation window is wall-clock and the twin ticks at 2 Hz, so a trip and
   its breaker operation can legitimately be a tick apart. The window
   (``PS_CAUSE_WINDOW_S``, default 15 s) is generous on purpose: a false negative
@@ -63,7 +76,10 @@ HTTP_TIMEOUT = float(os.environ.get("PS_HTTP_TIMEOUT", "5.0"))
 # How long a protection trip "explains" a breaker operation on the same breaker.
 CAUSE_WINDOW_S = float(os.environ.get("PS_CAUSE_WINDOW_S", "15.0"))
 # How long to wait for a breaker to actually open after a trip before alarming.
-CLEAR_TIMEOUT_S = float(os.environ.get("PS_CLEAR_TIMEOUT_S", "6.0"))
+# Must exceed CAUSE_WINDOW_S or a trip whose open is still in flight alarms.
+CLEAR_TIMEOUT_S = float(os.environ.get("PS_CLEAR_TIMEOUT_S", "20.0"))
+# How long to hold a breaker-open before judging it. See PENDING below.
+JUDGE_DELAY_S = float(os.environ.get("PS_JUDGE_DELAY_S", "20.0"))
 RESPOND = os.environ.get("PS_AUTO_RESPOND", "1") not in ("0", "false", "False")
 
 STATS = {"events_seen": 0, "detections": 0, "actions_requested": 0, "errors": 0}
@@ -136,11 +152,23 @@ def _parse_ts(value: str | None) -> dt.datetime:
 # Short-term memory: recent protection activity, per breaker
 # ---------------------------------------------------------------------------
 class ProtectionMemory:
-    """Recent trips and pending clearances, keyed by breaker."""
+    """Recent trips and opens, keyed by breaker.
+
+    Both directions of the trip/open pairing are remembered, because the two
+    events come from DIFFERENT producers writing to DIFFERENT files, and the
+    collector reads those files in glob order. A breaker-open can therefore be
+    ingested *before* the trip that caused it. Matching in only one direction
+    produced two high-severity false positives on a textbook fault clearance:
+    PS-PROC-002 because the trip was not yet in memory, then PS-PROC-003 because
+    the open had already been consumed before the trip armed the clearance
+    watch. Memory is now symmetric, and the judgement itself is deferred (see
+    `PENDING` below) so late corroboration still counts.
+    """
 
     def __init__(self) -> None:
         self.trips: dict[str, dt.datetime] = {}          # breaker -> last trip ts
         self.trip_relay: dict[str, str] = {}             # breaker -> relay id
+        self.opens: dict[str, dt.datetime] = {}          # breaker -> last open ts
         self.awaiting_clear: dict[str, dt.datetime] = {} # breaker -> trip ts
         self.alarmed_clear: set[str] = set()
         self.recent = deque(maxlen=500)
@@ -148,11 +176,17 @@ class ProtectionMemory:
     def record_trip(self, breaker: str, relay: str, ts: dt.datetime) -> None:
         self.trips[breaker] = ts
         self.trip_relay[breaker] = relay
-        self.awaiting_clear[breaker] = ts
         self.alarmed_clear.discard(breaker)
         self.recent.append(("trip", breaker, relay, ts))
+        # Only arm the failure-to-clear watch if we have NOT already seen this
+        # breaker open near this trip. Out-of-order arrival is normal.
+        prior_open = self.opens.get(breaker)
+        if prior_open is not None and abs((prior_open - ts).total_seconds()) <= CAUSE_WINDOW_S:
+            return
+        self.awaiting_clear[breaker] = ts
 
     def record_open(self, breaker: str, ts: dt.datetime) -> None:
+        self.opens[breaker] = ts
         self.awaiting_clear.pop(breaker, None)
         self.alarmed_clear.discard(breaker)
         self.recent.append(("open", breaker, None, ts))
@@ -177,6 +211,21 @@ class ProtectionMemory:
 
 
 MEM = ProtectionMemory()
+
+# Breaker-open judgements waiting for corroborating evidence to arrive.
+#
+# Why defer at all: the rules decide that a breaker opening had no electrical
+# cause. "No cause" is the ABSENCE of evidence, and absence can never be
+# established from a single event the instant it arrives — the trip that
+# explains it may still be in another producer's file, or in the next collector
+# poll. Judging immediately is how a textbook fault clearance became a
+# severity-95 "forged command" alert.
+#
+# So each open is parked for PS_JUDGE_DELAY_S and judged afterwards, once all
+# plausibly-corroborating events have had time to land. The cost is real and
+# must be reported: this delay is part of the detection latency for these rules
+# and has to be included in any MTTD figure, not quietly subtracted from it.
+PENDING: list[dict] = []
 
 
 # ---------------------------------------------------------------------------
@@ -306,15 +355,45 @@ def evaluate(ev: dict) -> None:
 
     MEM.record_open(breaker, ts)
 
+    # Park it. Judgement happens in judge_pending() once corroborating evidence
+    # has had time to arrive from the other producers.
+    PENDING.append(
+        {
+            "due": time.monotonic() + JUDGE_DELAY_S,
+            "breaker": breaker,
+            "ts": ts,
+            "source": source,
+            "ctx": ctx,
+            "detail": detail,
+            "event_id": ev.get("id"),
+            "event_uid": ev.get("event_uid"),
+            "correlation_id": ev.get("correlation_id"),
+        }
+    )
+    log.info(
+        "breaker %s opened (source=%s) - deferring judgement %.0fs for corroboration",
+        breaker, source, JUDGE_DELAY_S,
+    )
+
+
+def _judge_open(item: dict) -> None:
+    """Decide, after the deferral, whether this opening had an electrical cause."""
+    breaker = item["breaker"]
+    ts = item["ts"]
+    source = item["source"]
+    ctx = item["ctx"] or {}
+    detail = item["detail"] or {}
+
     fault_active = bool(ctx.get("fault_active"))
     pickup = list(ctx.get("protection_pickup") or [])
     tripped = list(ctx.get("protection_tripped") or [])
     explained, relay, age = MEM.explained_by_trip(breaker, ts)
-    corr = ev.get("correlation_id") or f"breaker-{breaker}-{int(ts.timestamp())}"
+    corr = item.get("correlation_id") or f"breaker-{breaker}-{int(ts.timestamp())}"
 
     evidence = {
-        "event_id": ev.get("id"),
-        "event_uid": ev.get("event_uid"),
+        "event_id": item.get("event_id"),
+        "event_uid": item.get("event_uid"),
+        "judged_after_s": JUDGE_DELAY_S,
         "breaker": breaker,
         "claimed_source": source,
         "fault_active_at_event": fault_active,
@@ -330,7 +409,7 @@ def evaluate(ev: dict) -> None:
     if source == "protection" and not explained:
         _emit_detection(
             {
-                "ts": ev.get("ts"),
+                "ts": ts.isoformat(),
                 "rule_id": "PS-PROC-002",
                 "rule_name": "Breaker command forged as protection-originated",
                 "layer": "process_aware",
@@ -359,7 +438,7 @@ def evaluate(ev: dict) -> None:
     if not explained and not fault_active and not pickup and not tripped:
         _emit_detection(
             {
-                "ts": ev.get("ts"),
+                "ts": ts.isoformat(),
                 "rule_id": "PS-PROC-001",
                 "rule_name": "Breaker opened with no electrical cause",
                 "layer": "process_aware",
@@ -386,8 +465,25 @@ def evaluate(ev: dict) -> None:
 
     log.info(
         "breaker %s opened and is explained (relay=%s, %.2fs ago, fault=%s) - no detection",
-        breaker, relay, age or -1.0, fault_active,
+        breaker, relay, age if age is not None else -1.0, fault_active,
     )
+
+
+def judge_pending() -> None:
+    """Judge parked breaker-openings whose deferral has elapsed."""
+    if not PENDING:
+        return
+    now = time.monotonic()
+    due = [i for i in PENDING if i["due"] <= now]
+    if not due:
+        return
+    PENDING[:] = [i for i in PENDING if i["due"] > now]
+    for item in due:
+        try:
+            _judge_open(item)
+        except Exception:
+            log.exception("judging breaker %s failed", item.get("breaker"))
+            STATS["errors"] += 1
 
 
 def check_overdue() -> None:
@@ -433,9 +529,16 @@ def check_overdue() -> None:
 
 def main() -> None:
     log.info(
-        "detector starting: backend=%s cause_window=%.1fs clear_timeout=%.1fs respond=%s",
-        BACKEND, CAUSE_WINDOW_S, CLEAR_TIMEOUT_S, RESPOND,
+        "detector starting: backend=%s cause_window=%.1fs clear_timeout=%.1fs "
+        "judge_delay=%.1fs respond=%s",
+        BACKEND, CAUSE_WINDOW_S, CLEAR_TIMEOUT_S, JUDGE_DELAY_S, RESPOND,
     )
+    if CLEAR_TIMEOUT_S <= CAUSE_WINDOW_S:
+        log.warning(
+            "PS_CLEAR_TIMEOUT_S (%.1f) <= PS_CAUSE_WINDOW_S (%.1f): a trip whose "
+            "breaker-open is still in flight will raise a false PS-PROC-003",
+            CLEAR_TIMEOUT_S, CAUSE_WINDOW_S,
+        )
     cursor = _load_cursor()
     log.info("resuming from event cursor %d", cursor)
     last_report = time.monotonic()
@@ -446,6 +549,13 @@ def main() -> None:
         if page is None:
             continue
         events = page.get("events") or []
+        # Sort the batch into event-time order before evaluating. The page comes
+        # back in insertion order, and insertion order is NOT causal order: the
+        # producers write to separate files and the collector reads them in glob
+        # order, so an effect can be inserted before its cause. Sorting here is
+        # cheap insurance; the deferred judgement in judge_pending() is what
+        # actually makes the rules correct across polls.
+        events.sort(key=lambda e: (_parse_ts(e.get("ts")), e.get("id") or 0))
         for ev in events:
             STATS["events_seen"] += 1
             try:
@@ -457,15 +567,16 @@ def main() -> None:
             cursor = page.get("cursor") or cursor
             _save_cursor(cursor)
 
-        try:
-            check_overdue()
-        except Exception:
-            log.exception("overdue check failed")
-            STATS["errors"] += 1
+        for step in (judge_pending, check_overdue):
+            try:
+                step()
+            except Exception:
+                log.exception("%s failed", step.__name__)
+                STATS["errors"] += 1
 
         if time.monotonic() - last_report >= 60:
             last_report = time.monotonic()
-            log.info("stats %s cursor=%d", STATS, cursor)
+            log.info("stats %s cursor=%d pending=%d", STATS, cursor, len(PENDING))
 
 
 if __name__ == "__main__":

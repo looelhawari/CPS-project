@@ -122,6 +122,7 @@ async def ingest_detection(
             severity=payload.severity,
             title=payload.rule_name,
             summary=payload.description,
+            worst_detection_severity=payload.severity,
             kill_chain_stage=stage,
             stages_seen=[stage] if stage != "unknown" else [],
             asset_id=payload.asset_id,
@@ -134,6 +135,16 @@ async def ingest_detection(
     else:
         opened = False
         incident.updated_at = now
+        # The headline must name the worst thing in the incident, not the first
+        # thing. An analyst triaging the list sees only the title, so a chain
+        # that starts with a lesser detection and escalates must not keep
+        # advertising the lesser one. Compared against the *detection* severity
+        # already banked (pre-bonus), so the multi-stage bonus below cannot
+        # freeze the title by inflating the figure it is measured against.
+        if payload.severity > (incident.worst_detection_severity or 0):
+            incident.worst_detection_severity = payload.severity
+            incident.title = payload.rule_name
+            incident.summary = payload.description
         incident.severity = max(incident.severity, payload.severity)
         stages = list(incident.stages_seen or [])
         if stage != "unknown" and stage not in stages:
