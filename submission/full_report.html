@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OT Zero-Trust Gateway</title>
+<meta name="claude:search" content="A detailed technical report for a Cyber-Physical Security project: a software-only, Dockerized zero-trust secure remote access gateway that sits between a corporate IT zone and a simulated OT/ICS network. Covers the idea, threat model, network architecture, the five controls, per-component implementation, 11 attacks mapped to MITRE ATT&CK for ICS, and the verification results. Reads like an engineering report or security whitepaper.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Palette: slate neutrals biased to a steel-blue accent; semantic good/warn/bad for security state.
+   Layout: sticky left contents rail + a single ~70ch reading column; tables/diagram span the column. */
+:root{
+  --bg:#f5f7f9; --surface:#ffffff; --surface2:#eef2f6; --ink:#1a2230; --mut:#58687a; --faint:#8495a6;
+  --line:#e3e8ed; --accent:#2563a6; --accent-soft:#e7f0f9;
+  --good:#1f9d57; --warn:#b5790a; --bad:#c0392b;
+  --good-s:#e6f4ec; --warn-s:#fbf1dc; --bad-s:#fae9e7;
+  --mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+  --disp:"Archivo",system-ui,sans-serif; --body:"IBM Plex Sans",system-ui,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0e1621; --surface:#16202c; --surface2:#111a24; --ink:#e8eef4; --mut:#9fb2c4; --faint:#6f8296;
+  --line:#243444; --accent:#54a6e6; --accent-soft:#12283b;
+  --good:#39c97e; --warn:#e6a100; --bad:#e8655a;
+  --good-s:#10251a; --warn-s:#2a2210; --bad-s:#2a1512;
+  color-scheme:dark;
+}}
+:root[data-theme="dark"]{
+  --bg:#0e1621; --surface:#16202c; --surface2:#111a24; --ink:#e8eef4; --mut:#9fb2c4; --faint:#6f8296;
+  --line:#243444; --accent:#54a6e6; --accent-soft:#12283b;
+  --good:#39c97e; --warn:#e6a100; --bad:#e8655a;
+  --good-s:#10251a; --warn-s:#2a2210; --bad-s:#2a1512;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);
+  font-size:16px;line-height:1.62;-webkit-font-smoothing:antialiased}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+
+.top{border-bottom:1px solid var(--line);background:
+  linear-gradient(180deg,var(--accent-soft),transparent 70%),var(--surface)}
+.top .in{max-width:1080px;margin:0 auto;padding:40px 24px 30px}
+.eyebrow{font-family:var(--mono);font-size:12.5px;letter-spacing:.14em;text-transform:uppercase;
+  color:var(--accent);margin:0 0 12px}
+h1{font-family:var(--disp);font-weight:800;font-size:clamp(28px,5vw,46px);line-height:1.05;
+  letter-spacing:-.02em;margin:0;text-wrap:balance;max-width:16ch}
+.lede{color:var(--mut);font-size:clamp(15px,2vw,18px);max-width:62ch;margin:16px 0 0}
+.facts{display:flex;flex-wrap:wrap;gap:8px 20px;margin:22px 0 0;font-size:13.5px;color:var(--faint);
+  font-family:var(--mono)}
+.facts b{color:var(--ink);font-weight:500}
+
+.wrap{max-width:1080px;margin:0 auto;padding:0 24px;display:grid;grid-template-columns:220px 1fr;gap:40px}
+nav.toc{position:sticky;top:0;align-self:start;height:100vh;overflow-y:auto;padding:34px 0 40px;
+  border-right:1px solid var(--line)}
+nav.toc .lbl{font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;
+  color:var(--faint);margin:0 0 10px}
+nav.toc a{display:block;color:var(--mut);text-decoration:none;font-size:13.5px;padding:5px 12px 5px 0;
+  border-left:2px solid transparent;padding-left:12px;line-height:1.3}
+nav.toc a:hover{color:var(--accent)}
+nav.toc a .n{font-family:var(--mono);color:var(--faint);font-size:11.5px;margin-right:7px}
+main{min-width:0;padding:34px 0 80px}
+
+section{margin:0 0 46px;scroll-margin-top:20px}
+h2{font-family:var(--disp);font-weight:700;font-size:25px;letter-spacing:-.01em;margin:0 0 4px;
+  text-wrap:balance;display:flex;align-items:baseline;gap:12px}
+h2 .n{font-family:var(--mono);font-size:14px;color:var(--accent);font-weight:500}
+h3{font-family:var(--disp);font-weight:600;font-size:17.5px;margin:26px 0 6px}
+p{margin:12px 0;max-width:70ch}
+a{color:var(--accent)}
+code{font-family:var(--mono);font-size:.88em;background:var(--surface2);padding:1px 6px;border-radius:5px}
+strong{font-weight:600}
+.sub{color:var(--mut);max-width:70ch}
+
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:22px 0}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px 16px 14px}
+.tile .v{font-family:var(--disp);font-weight:800;font-size:30px;line-height:1;letter-spacing:-.02em}
+.tile .k{color:var(--mut);font-size:12.5px;margin-top:7px;line-height:1.35}
+.tile.g .v{color:var(--good)} .tile.b .v{color:var(--accent)}
+
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:4px 20px;margin:16px 0}
+.diagwrap{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px;margin:18px 0;overflow-x:auto}
+svg.arch{display:block;min-width:720px;width:100%;height:auto}
+
+table{width:100%;border-collapse:collapse;margin:16px 0;font-size:14px;display:block;overflow-x:auto}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-family:var(--disp);font-weight:600;font-size:12.5px;text-transform:uppercase;letter-spacing:.04em;
+  color:var(--mut);white-space:nowrap}
+tbody tr:hover{background:var(--surface2)}
+td code{white-space:nowrap}
+.mono-cell{font-family:var(--mono);font-size:12.5px;white-space:nowrap}
+
+pre{font-family:var(--mono);font-size:12.5px;line-height:1.55;background:var(--surface2);
+  border:1px solid var(--line);border-radius:10px;padding:14px 16px;overflow-x:auto;margin:14px 0;
+  color:var(--ink)}
+pre .c{color:var(--good)} pre .d{color:var(--bad)} pre .m{color:var(--faint)}
+
+.pill{display:inline-block;font-family:var(--mono);font-size:11px;padding:2px 8px;border-radius:999px;
+  background:var(--accent-soft);color:var(--accent);margin:0 3px 3px 0;white-space:nowrap}
+.tag{display:inline-block;font-size:11.5px;font-weight:600;padding:2px 9px;border-radius:999px}
+.tag.ok{background:var(--good-s);color:var(--good)}
+.tag.no{background:var(--bad-s);color:var(--bad)}
+
+.note{border-left:3px solid var(--accent);background:var(--accent-soft);border-radius:0 10px 10px 0;
+  padding:12px 16px;margin:16px 0;font-size:14.5px;color:var(--ink)}
+.note.warn{border-color:var(--warn);background:var(--warn-s)}
+ul{max-width:70ch;padding-left:22px}li{margin:6px 0}
+.foot{border-top:1px solid var(--line);color:var(--faint);font-size:13px;padding:24px 0 10px;max-width:70ch}
+.themebtn{position:fixed;top:14px;right:14px;z-index:9;font-family:var(--mono);font-size:12px;
+  background:var(--surface);color:var(--mut);border:1px solid var(--line);border-radius:8px;
+  padding:6px 10px;cursor:pointer}
+.themebtn:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+@media (max-width:860px){
+  .wrap{grid-template-columns:1fr;gap:0}
+  nav.toc{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line);
+    padding:18px 0;display:flex;flex-wrap:wrap;gap:4px 14px}
+  nav.toc .lbl{width:100%}
+  nav.toc a{border-left:0;padding-left:0}
+  .tiles{grid-template-columns:repeat(2,1fr)}
+  main{padding-top:22px}
+}
+</style>
+</head>
+<body>
+<button class="themebtn" id="themebtn" aria-label="Toggle light or dark theme">◐ theme</button>
+
+<header class="top">
+  <div class="in">
+    <p class="eyebrow">Cyber-Physical Security · AAST</p>
+    <h1>Zero-Trust Secure Remote Access Gateway for OT</h1>
+    <p class="lede">A software-only, Dockerized lab that puts one hardened zero-trust gateway between a
+      corporate network and a simulated OT plant — then attacks it with 11 standard techniques and
+      proves each one is both prevented and detected.</p>
+    <div class="facts">
+      <span><b>17</b> containers</span>
+      <span><b>4</b> network zones</span>
+      <span><b>11/11</b> attacks blocked &amp; detected</span>
+      <span>MTTD <b>≈22s</b></span>
+      <span><b>6</b> live dashboards</span>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+  <nav class="toc" aria-label="Contents">
+    <p class="lbl">Contents</p>
+    <a href="#idea"><span class="n">01</span>The idea</a>
+    <a href="#threat"><span class="n">02</span>Threat model</a>
+    <a href="#arch"><span class="n">03</span>Architecture</a>
+    <a href="#controls"><span class="n">04</span>The five controls</a>
+    <a href="#impl"><span class="n">05</span>Implementation</a>
+    <a href="#attacks"><span class="n">06</span>The 11 attacks</a>
+    <a href="#results"><span class="n">07</span>Results</a>
+    <a href="#dash"><span class="n">08</span>Six dashboards</a>
+    <a href="#stack"><span class="n">09</span>Tech stack</a>
+    <a href="#run"><span class="n">10</span>How to run</a>
+    <a href="#limits"><span class="n">11</span>Limitations</a>
+  </nav>
+
+  <main>
+    <section id="summary">
+      <h2><span class="n">00</span>Summary</h2>
+      <p>Remote access is the most common way into an OT network: a vendor laptop, a stolen credential,
+        a flat network between the corporate side and the plant floor. This project makes the
+        remote-access gateway the <strong>only</strong> way in, gives it zero-trust properties, and
+        monitors it so thoroughly that any attempt is both stopped and seen. It is software only, runs
+        in Docker on a laptop, and is reproducible from a single command.</p>
+      <div class="tiles">
+        <div class="tile g"><div class="v">8/8</div><div class="k">Segmentation proof (Gate A)</div></div>
+        <div class="tile g"><div class="v">6/6</div><div class="k">Gateway-auth proof (Gate B)</div></div>
+        <div class="tile g"><div class="v">11/11</div><div class="k">Prevented &amp; detected (Gate C)</div></div>
+        <div class="tile b"><div class="v">≈22s</div><div class="k">Mean time to detect</div></div>
+      </div>
+      <p class="sub">Standards applied: NIST SP 800-207 (Zero Trust), IEC 62443-3-3, NERC CIP-005
+        (Purdue Level 3.5), MITRE ATT&amp;CK for ICS.</p>
+    </section>
+
+    <section id="idea">
+      <h2><span class="n">01</span>The idea — what problem this solves</h2>
+      <p>Industrial control systems were built for reliability, not security. Their protocols — here
+        <strong>Modbus TCP (port 502)</strong> — have no authentication and no encryption: anyone who can
+        reach the port can read and write control registers. Plants historically "air-gapped" these
+        networks, but they now need remote access for vendors, engineers and operators — and that access
+        is exactly what attackers abuse.</p>
+      <div class="note">If remote access is the way in, then make the remote-access gateway the
+        <strong>only</strong> way in, give it zero-trust properties, and monitor it so thoroughly that
+        any attempt is both stopped and seen.</div>
+      <h3>Zero trust, applied (NIST SP 800-207)</h3>
+      <ul>
+        <li><strong>No trust from location</strong> — being on the corporate network grants nothing.</li>
+        <li><strong>Per-user, per-resource access</strong> — each user may reach only one host:port.</li>
+        <li><strong>Strong identity every time</strong> — a CA-signed certificate <em>and</em> a TOTP
+          code; no password is ever accepted.</li>
+        <li><strong>Just-in-time</strong> — access certificates are valid only for an approved window;
+          a session reaper kills sessions when the window ends.</li>
+        <li><strong>Assume breach + full monitoring</strong> — logs leave sources immediately to a
+          separate SIEM; a heartbeat fires if a source goes silent.</li>
+      </ul>
+    </section>
+
+    <section id="threat">
+      <h2><span class="n">02</span>Threat model</h2>
+      <p>The adversary already has a foothold on the <strong>corporate network</strong> (10.10.1.0/24)
+        — a phished workstation or a malicious insider — and wants to reach and manipulate the OT process
+        (a water tank). A secondary position is post-compromise of the jump host itself.</p>
+      <table>
+        <thead><tr><th>STRIDE</th><th>Threat</th><th>Primary control</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Spoofing</strong></td><td>Fake identity / stolen password</td><td>SSH certificates + TOTP; no passwords</td></tr>
+          <tr><td><strong>Tampering</strong></td><td>Alter OT process / delete logs</td><td>Modbus kept inside OT; logs shipped read-only to SIEM</td></tr>
+          <tr><td><strong>Repudiation</strong></td><td>"It wasn't me"</td><td>Per-user certs, recorded admin shell, full SIEM trail</td></tr>
+          <tr><td><strong>Info disclosure</strong></td><td>Reach OT services / pivot</td><td>Two default-deny firewalls, per-user PermitOpen</td></tr>
+          <tr><td><strong>Denial of service</strong></td><td>Out of scope</td><td>Noted as a limitation</td></tr>
+          <tr><td><strong>Elevation</strong></td><td>Forward-only account → shell/pivot</td><td>nologin accounts, local-only forwarding, no agent forwarding</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="arch">
+      <h2><span class="n">03</span>Architecture</h2>
+      <p>Four Docker networks, three of them <code>internal: true</code> (no NAT, no outside route), so
+        the only path between zones is a multi-homed firewall container. The monitoring plane receives
+        logs by <strong>read-only volume</strong> — there is no network path into it.</p>
+      <div class="diagwrap">
+        <svg class="arch" viewBox="0 0 860 470" role="img" aria-label="Network architecture: corporate zone through fw1 to a DMZ gateway through fw2 to the OT zone, with an admin and monitoring plane above receiving logs by read-only volume.">
+          <defs>
+            <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"/>
+            </marker>
+          </defs>
+          <!-- monitoring plane -->
+          <rect x="20" y="16" width="820" height="72" rx="12" fill="var(--surface2)" stroke="var(--line)"/>
+          <text x="36" y="40" font-family="var(--disp)" font-size="13" font-weight="700" fill="var(--ink)">ADMIN / MONITORING PLANE</text>
+          <text x="36" y="60" font-family="var(--mono)" font-size="11.5" fill="var(--mut)">Elasticsearch · Logstash · Kibana 5601 · ElastAlert2 · Filebeat</text>
+          <text x="36" y="77" font-family="var(--mono)" font-size="11.5" fill="var(--mut)">Firewall Console 8090 · Attack Console 8095</text>
+          <line x1="430" y1="120" x2="430" y2="90" stroke="var(--good)" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ar)"/>
+          <text x="440" y="108" font-family="var(--mono)" font-size="10.5" fill="var(--good)">logs via read-only volume</text>
+
+          <!-- zone columns -->
+          <!-- CORP -->
+          <rect x="20" y="128" width="200" height="300" rx="12" fill="var(--surface)" stroke="var(--line)"/>
+          <text x="34" y="152" font-family="var(--disp)" font-size="13" font-weight="700" fill="var(--accent)">CORP ZONE · IT</text>
+          <text x="34" y="169" font-family="var(--mono)" font-size="11" fill="var(--faint)">10.10.1.0/24</text>
+          <rect x="34" y="186" width="172" height="46" rx="8" fill="var(--surface2)" stroke="var(--line)"/>
+          <text x="46" y="206" font-family="var(--mono)" font-size="11.5" fill="var(--ink)">attacker .66</text>
+          <text x="46" y="222" font-family="var(--mono)" font-size="11.5" fill="var(--mut)">corp-ws</text>
+
+          <!-- fw1 -->
+          <rect x="236" y="212" width="40" height="132" rx="8" fill="var(--accent-soft)" stroke="var(--accent)"/>
+          <text x="256" y="285" font-family="var(--disp)" font-size="12" font-weight="700" fill="var(--accent)" transform="rotate(-90 256 285)">fw1 · DENY</text>
+
+          <!-- DMZ -->
+          <rect x="292" y="128" width="236" height="300" rx="12" fill="var(--surface)" stroke="var(--line)"/>
+          <text x="306" y="152" font-family="var(--disp)" font-size="13" font-weight="700" fill="var(--accent)">DMZ · LEVEL 3.5</text>
+          <text x="306" y="169" font-family="var(--mono)" font-size="11" fill="var(--faint)">10.10.2.0/24</text>
+          <rect x="306" y="186" width="208" height="56" rx="8" fill="var(--surface2)" stroke="var(--line)"/>
+          <text x="318" y="207" font-family="var(--mono)" font-size="11.5" fill="var(--ink)">jump host .10</text>
+          <text x="318" y="224" font-family="var(--mono)" font-size="11" fill="var(--mut)">SSH cert + TOTP, PermitOpen</text>
+          <rect x="306" y="250" width="208" height="40" rx="8" fill="var(--surface2)" stroke="var(--line)"/>
+          <text x="318" y="274" font-family="var(--mono)" font-size="11.5" fill="var(--ink)">guacamole .20 (browser)</text>
+          <rect x="306" y="300" width="208" height="34" rx="8" fill="none" stroke="var(--line)" stroke-dasharray="4 3"/>
+          <text x="318" y="321" font-family="var(--mono)" font-size="11" fill="var(--faint)">air-gapped CA (offline)</text>
+
+          <!-- fw2 -->
+          <rect x="544" y="212" width="40" height="132" rx="8" fill="var(--accent-soft)" stroke="var(--accent)"/>
+          <text x="564" y="285" font-family="var(--disp)" font-size="12" font-weight="700" fill="var(--accent)" transform="rotate(-90 564 285)">fw2 · DENY</text>
+
+          <!-- OT -->
+          <rect x="600" y="128" width="240" height="300" rx="12" fill="var(--surface)" stroke="var(--line)"/>
+          <text x="614" y="152" font-family="var(--disp)" font-size="13" font-weight="700" fill="var(--accent)">OT ZONE · PLANT</text>
+          <text x="614" y="169" font-family="var(--mono)" font-size="11" fill="var(--faint)">10.10.3.0/24</text>
+          <rect x="614" y="186" width="212" height="40" rx="8" fill="var(--surface2)" stroke="var(--line)"/>
+          <text x="626" y="210" font-family="var(--mono)" font-size="11.5" fill="var(--ink)">HMI .10 : 1880</text>
+          <rect x="614" y="234" width="212" height="56" rx="8" fill="var(--surface2)" stroke="var(--line)"/>
+          <text x="626" y="255" font-family="var(--mono)" font-size="11.5" fill="var(--ink)">PLC .20 : web 8080</text>
+          <text x="626" y="272" font-family="var(--mono)" font-size="11.5" fill="var(--bad)">Modbus 502 — never leaves OT</text>
+
+          <!-- flows -->
+          <line x1="206" y1="209" x2="300" y2="209" stroke="var(--accent)" stroke-width="1.5" marker-end="url(#ar)"/>
+          <text x="214" y="201" font-family="var(--mono)" font-size="10" fill="var(--mut)">:22 · :8080</text>
+          <line x1="514" y1="214" x2="610" y2="206" stroke="var(--accent)" stroke-width="1.5" marker-end="url(#ar)"/>
+          <text x="520" y="200" font-family="var(--mono)" font-size="10" fill="var(--mut)">:1880 · :8080</text>
+          <line x1="640" y1="300" x2="640" y2="330" stroke="var(--bad)" stroke-width="1.5"/>
+          <text x="652" y="318" font-family="var(--mono)" font-size="10.5" fill="var(--bad)">502 blocked by fw2</text>
+        </svg>
+      </div>
+      <p class="sub">17 containers: corp workstation + attacker, two firewalls, the DMZ jump host +
+        Guacamole + air-gapped CA, the OT HMI + PLC, the ELK SIEM, and two admin consoles.</p>
+      <div class="note warn">Docker's internal networks drop cross-zone packets before they reach the
+        firewalls, which would make the firewalls "work" for the wrong reason. One host rule
+        (<code>scripts/host_fw_setup.sh</code>) lets lab inter-zone traffic reach fw1/fw2 so they do the
+        real enforcing — proven by their own drop counters.</div>
+    </section>
+
+    <section id="controls">
+      <h2><span class="n">04</span>The five controls</h2>
+
+      <h3>1 · Segmentation — two default-deny firewalls</h3>
+      <p>Both firewalls are <strong>nftables</strong> with <code>policy drop</code>. Modbus 502 is never
+        in an allow rule, so it can never cross fw2. Drops are logged (NFLOG + ulogd) and counted, so we
+        prove the firewall <em>actively dropped</em> a packet.</p>
+      <pre><span class="m"># fw2 (DMZ → OT) forward chain</span>
+ip saddr 10.10.2.10 ip daddr 10.10.3.10 tcp dport 1880 <span class="c">accept</span>   <span class="m"># jump → HMI</span>
+ip saddr 10.10.2.10 ip daddr 10.10.3.20 tcp dport 8080 <span class="c">accept</span>   <span class="m"># jump → PLC web</span>
+ip saddr 10.10.2.20 ip daddr 10.10.3.10 tcp dport 1880 <span class="c">accept</span>   <span class="m"># Guacamole → HMI</span>
+log prefix "FW2-DROP " counter <span class="d">drop</span>                 <span class="m"># everything else (502 included)</span></pre>
+
+      <h3>2 · One login flow — certificate + TOTP, least privilege</h3>
+      <p>The jump host's <code>sshd_config</code> requires two independent factors and no passwords, and
+        gives each user the narrowest possible forwarding.</p>
+      <pre>AuthenticationMethods publickey,keyboard-interactive:pam   <span class="m"># cert AND TOTP</span>
+PasswordAuthentication no
+AllowAgentForwarding no        <span class="m"># defeats agent-socket hijack</span>
+AllowTcpForwarding local       <span class="m"># no -R, no -D (SOCKS)</span>
+Match Group fwd-only  →  ForceCommand /usr/sbin/nologin   <span class="m"># stolen session ≠ shell</span>
+Match User operator1  →  PermitOpen 10.10.3.10:1880       <span class="m"># HMI only</span>
+Match User vendor1    →  PermitOpen 10.10.3.20:8080       <span class="m"># PLC web only</span></pre>
+
+      <h3>3 · Just-in-time access — an air-gapped CA</h3>
+      <p>The certificate authority runs on its own isolated network and its private key never leaves it.
+        It issues certificates valid only for an approved window (<code>sign_access.sh</code> emits a
+        <code>JIT-GRANT</code>). A certificate expiring does not close an open session, so a
+        <strong>session reaper</strong> kills sessions when the window ends and logs
+        <code>JIT-REVOKE … reason=window_ended</code>.</p>
+
+      <h3>4 · Tamper-evident monitoring — the SIEM</h3>
+      <p>Sources write logs to volumes; a <strong>read-only</strong> Filebeat shipper sends them to
+        Logstash → Elasticsearch (<code>otgw-*</code>) → Kibana within seconds. Deleting a log on a
+        compromised host does not erase the evidence. Eleven ElastAlert rules (one per scenario) include
+        a <strong>flatline heartbeat</strong> that fires when a source goes quiet.</p>
+
+      <h3>5 · Safe, repeatable testing</h3>
+      <p>The tank logic clamps 0–100 % (nothing dangerous is representable), every run starts clean, and
+        the whole suite is one command — so the attacks are safe to run live.</p>
+    </section>
+
+    <section id="impl">
+      <h2><span class="n">05</span>Implementation by component</h2>
+      <table>
+        <thead><tr><th>Component</th><th>Built with</th><th>What it does</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Firewalls</strong></td><td class="mono-cell">Alpine · nftables · ulogd</td><td>Default-deny forward chains; NFLOG drop logging + counters; multi-homed across two zones each.</td></tr>
+          <tr><td><strong>Jump host</strong></td><td class="mono-cell">Debian · OpenSSH · PAM-GA · fail2ban · auditd · tlog</td><td>Cert + TOTP auth, per-user PermitOpen, nologin forward-only accounts, recorded admin shell, auth logs to SIEM.</td></tr>
+          <tr><td><strong>CA</strong></td><td class="mono-cell">Alpine · ssh-keygen</td><td>Air-gapped; enroll / JIT-sign / revoke scripts; keys in a 0700 store.</td></tr>
+          <tr><td><strong>Browser gateway</strong></td><td class="mono-cell">Guacamole 1.5.5 · PostgreSQL 16</td><td>Clientless SSH-in-browser with TOTP; connections hit the hardened jump host (which refuses passwords).</td></tr>
+          <tr><td><strong>PLC</strong></td><td class="mono-cell">Python · pymodbus 3.6.9</td><td>Runs tank.st logic (hysteresis + 0–100% clamp) as Modbus TCP :502 + a web dashboard with pump controls.</td></tr>
+          <tr><td><strong>HMI</strong></td><td class="mono-cell">Node-RED 3.1 (core nodes)</td><td>Live SVG tank gauge at /tank, polling the PLC.</td></tr>
+          <tr><td><strong>SIEM</strong></td><td class="mono-cell">Elastic 8.14.3 · ElastAlert2 2.21.0</td><td>Read-only Filebeat → Logstash grok → Elasticsearch → Kibana; 11 alert rules + heartbeat.</td></tr>
+          <tr><td><strong>Firewall console</strong></td><td class="mono-cell">Python · docker SDK</td><td>Live drop counters + reversible traffic toggles; drives nftables via the Docker API (out-of-band).</td></tr>
+          <tr><td><strong>Attack console</strong></td><td class="mono-cell">Python (host-side)</td><td>Runs each scenario live, shows the real commands, reports PREVENTED / SUCCEEDED.</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="attacks">
+      <h2><span class="n">06</span>The 11 attacks · MITRE ATT&amp;CK for ICS</h2>
+      <p>Each <code>attack.sh</code> exits non-zero when blocked (recorded as prevented) and zero only if
+        it actually succeeds against the hardened lab.</p>
+      <table>
+        <thead><tr><th>#</th><th>Attack</th><th>Control that stops it</th><th>Detection</th><th>ATT&amp;CK</th></tr></thead>
+        <tbody>
+          <tr><td>1</td><td>Direct corp→OT bypass</td><td>fw1+fw2 default deny</td><td>FW-DROP from .66</td><td class="mono-cell">T0846·T0840</td></tr>
+          <tr><td>2</td><td>SSH password brute force</td><td>no passwords; cert+TOTP; fail2ban</td><td>auth failures → ban</td><td class="mono-cell">T0859·T0812</td></tr>
+          <tr><td>3</td><td>TOTP replay / guess</td><td>disallow-reuse + rate limit</td><td>keyboard-interactive fails</td><td class="mono-cell">T0859</td></tr>
+          <tr><td>4</td><td>SOCKS pivot into OT</td><td>local-only forwarding + PermitOpen</td><td>forwarding denied</td><td class="mono-cell">T0886·T0846</td></tr>
+          <tr><td>5</td><td>SSH agent hijack</td><td>AllowAgentForwarding no</td><td>auditd sshsock watch</td><td class="mono-cell">T0859·T0866</td></tr>
+          <tr><td>6</td><td>Stolen key after expiry</td><td>certs valid only in window</td><td>cert-invalid</td><td class="mono-cell">T0859</td></tr>
+          <tr><td>7</td><td>Vendor outside JIT window</td><td>JIT cert expired outside window</td><td>auth denied; no grant</td><td class="mono-cell">T0859·T0886</td></tr>
+          <tr><td>8</td><td>Modbus 502 from jump host</td><td>fw2 allows only 1880/8080; no tools</td><td>FW2-DROP DPT=502</td><td class="mono-cell">T0855·T0869</td></tr>
+          <tr><td>9</td><td>Log deletion / tampering</td><td>read-only shipping; SIEM copy; heartbeat</td><td>evidence survives; flatline</td><td class="mono-cell">T0872</td></tr>
+          <tr><td>10</td><td>Guacamole brute force</td><td>Guacamole TOTP</td><td>login failures from .66</td><td class="mono-cell">T0822·T0859</td></tr>
+          <tr><td>11</td><td>Tunnel open after window</td><td>session reaper (~60s)</td><td>JIT-REVOKE window_ended</td><td class="mono-cell">T0886</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="results">
+      <h2><span class="n">07</span>Verification &amp; results</h2>
+      <p>The build runs STEP 0 → TRACK A → B → C → FINAL with a green gate at each stage.</p>
+      <table>
+        <thead><tr><th>Gate</th><th>Proves</th><th>Result</th></tr></thead>
+        <tbody>
+          <tr><td><strong>A</strong></td><td>Segmentation — every blocked path blocked, every allowed path works, drops counted</td><td><span class="tag ok">8 / 8</span></td></tr>
+          <tr><td><strong>B</strong></td><td>Gateway auth — cert+TOTP required, password refused, per-user PermitOpen, reaper works</td><td><span class="tag ok">6 / 6</span></td></tr>
+          <tr><td><strong>C</strong></td><td>Attack suite — prevention and detection scored separately</td><td><span class="tag ok">11/11 · 11/11</span></td></tr>
+        </tbody>
+      </table>
+      <p><strong>Mean time to detect ≈ 21–25 s</strong> (most detections 2–20 s; the JIT-reaper case is
+        ~140 s by design because it waits out the window). <strong>Heartbeat test: PASS.</strong> Results
+        are written to <code>integration/results/latest.csv</code> by the <code>run_all.sh</code> harness.</p>
+    </section>
+
+    <section id="dash">
+      <h2><span class="n">08</span>Six live dashboards</h2>
+      <table>
+        <thead><tr><th>Dashboard</th><th>URL</th><th>Purpose</th></tr></thead>
+        <tbody>
+          <tr><td>HMI (tank gauge)</td><td class="mono-cell">127.0.0.1:1880/tank</td><td>the live OT process</td></tr>
+          <tr><td>PLC (tank + pump)</td><td class="mono-cell">127.0.0.1:8088</td><td>controller dashboard with control buttons</td></tr>
+          <tr><td><strong>Firewall console</strong></td><td class="mono-cell">127.0.0.1:8090</td><td>drop counters + reversible traffic toggles</td></tr>
+          <tr><td><strong>Attack console</strong></td><td class="mono-cell">127.0.0.1:8095</td><td>run the 11 attacks live, see commands + result</td></tr>
+          <tr><td>Guacamole</td><td class="mono-cell">127.0.0.1:8081</td><td>browser gateway login (TOTP)</td></tr>
+          <tr><td>Kibana</td><td class="mono-cell">127.0.0.1:5601</td><td>SIEM dashboard</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="stack">
+      <h2><span class="n">09</span>Technology stack</h2>
+      <p>
+        <span class="pill">Docker + Compose</span><span class="pill">WSL2</span>
+        <span class="pill">nftables</span><span class="pill">ulogd</span>
+        <span class="pill">OpenSSH + SSH CA</span><span class="pill">PAM google-authenticator</span>
+        <span class="pill">fail2ban</span><span class="pill">auditd</span><span class="pill">tlog</span>
+        <span class="pill">Guacamole 1.5.5</span><span class="pill">PostgreSQL 16</span>
+        <span class="pill">pymodbus 3.6.9</span><span class="pill">Node-RED 3.1</span>
+        <span class="pill">Elastic 8.14.3</span><span class="pill">ElastAlert2 2.21.0</span>
+        <span class="pill">docker SDK (py)</span><span class="pill">nmap</span><span class="pill">hydra</span>
+        <span class="pill">proxychains4</span><span class="pill">scapy</span><span class="pill">oathtool</span>
+        <span class="pill">C# / .NET (launcher)</span>
+      </p>
+    </section>
+
+    <section id="run">
+      <h2><span class="n">10</span>How to run</h2>
+      <p>One double-click of <code>OT_Gateway.exe</code> brings up all 17 containers, the host firewall
+        rule, the viewers and both consoles, opens the 6 dashboards, runs the 11 attacks and prints the
+        scorecard. By hand:</p>
+      <pre>docker-compose -f compose.yaml up -d      <span class="m"># bring up the lab</span>
+bash scripts/host_fw_setup.sh             <span class="m"># required host firewall rule</span>
+bash integration/view.sh                  <span class="m"># viewers + attack console</span>
+bash integration/run_all.sh               <span class="m"># run the 11 attacks → results/latest.csv</span></pre>
+      <p class="sub">Requirements: Docker Desktop + Git for Windows.</p>
+    </section>
+
+    <section id="limits">
+      <h2><span class="n">11</span>Limitations (stated honestly)</h2>
+      <ul>
+        <li><strong>Not a full NIST ZTA</strong> — the principles are applied, but there is no dynamic
+          policy engine and no device-posture / health attestation.</li>
+        <li><strong>PLC runtime</strong> — OpenPLC_v3's source build fails on current systems, so the PLC
+          runs a pymodbus program executing the same tank.st logic (identical Modbus + clamp).</li>
+        <li><strong>auditd on WSL2</strong> — the kernel blocks auditd in-container, so an inotify
+          fallback emits the same sshsock events.</li>
+        <li><strong>TOTP vs real-time phishing</strong> — short cert windows, JIT and per-port limits keep
+          the blast radius small even then.</li>
+        <li><strong>DoS is out of scope</strong> by design.</li>
+      </ul>
+      <p class="foot">Cyber-Physical Security project · AAST — College of Computing and Technology. The
+        design maps onto NIST SP 800-207, IEC 62443-3-3, NERC CIP-005 and MITRE ATT&amp;CK for ICS, while
+        being honest about what it does and does not claim. Repository docs:
+        <code>CONTRACT.md</code>, <code>THREAT_MODEL_STRIDE.md</code>, <code>NIST_800-207_MAPPING.md</code>,
+        <code>TECH_STACK.md</code>, <code>FULL_REPORT.md</code>.</p>
+    </section>
+  </main>
+</div>
+
+<script>
+(function(){
+  var b=document.getElementById('themebtn');
+  function cur(){var a=document.documentElement.getAttribute('data-theme');
+    if(a)return a;return matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}
+  b.addEventListener('click',function(){
+    var next=cur()==='dark'?'light':'dark';
+    document.documentElement.setAttribute('data-theme',next);
+    try{localStorage.setItem('otgw-theme',next);}catch(e){}
+  });
+  try{var s=localStorage.getItem('otgw-theme');if(s)document.documentElement.setAttribute('data-theme',s);}catch(e){}
+})();
+</script>
+</body>
+</html>
