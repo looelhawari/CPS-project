@@ -1,0 +1,198 @@
+# ============================================================================
+# PowerShield OT — vertical slice (Phase 3 foundation + Phase 4 twin core)
+#
+# Deliberately a SEPARATE compose project, not yet an `include` in the root
+# compose.yaml. The existing gateway lab keeps working untouched while this is
+# built and verified; integration is a later, explicit step. Nothing in the
+# existing project is removed (directive hard constraint 11).
+#
+#   bring up:   docker compose -f powershield/compose.powershield.yaml up -d --build
+#   tear down:  docker compose -f powershield/compose.powershield.yaml down
+#
+# ZONES (architecture C.1)
+#   E  process/protection : ps-electrical, ps-protection   -> ps_process_bus (internal)
+#   F  security monitoring: ps-backend, ps-postgres, ps-collector -> ps_mon_net
+#
+# THE ONE-WAY BRIDGE
+#   The process zone APPENDS newline-delimited JSON to the `ps_events` volume.
+#   The monitoring zone MOUNTS THAT VOLUME READ-ONLY and reads it.
+#   There is no network between ps_process_bus and ps_mon_net, and no container
+#   is multi-homed across them. Monitoring therefore has no route into the
+#   process zone, which is the property the whole design rests on. Verify with:
+#     docker compose -f powershield/compose.powershield.yaml exec ps-backend \
+#       sh -c 'curl -m 3 http://ps-electrical:9101/healthz'   # must fail
+# ============================================================================
+name: powershield
+
+services:
+  # --------------------------------------------------------------------------
+  # ZONE E — the industrial twin. No security logic lives here.
+  # --------------------------------------------------------------------------
+  ps-electrical:
+    build:
+      context: ./sim/electrical
+    environment:
+      - PS_TICK_HZ=2.0
+      - PS_PORT=9101
+      - PS_EVENT_TRANSPORT=file
+      - PS_EVENT_SINK=/var/log/powershield/electrical.ndjson
+    volumes:
+      - ps_events:/var/log/powershield          # rw: this is a producer
+    networks:
+      ps_process_bus: { ipv4_address: 10.10.5.10 }
+    # Bench access only, loopback-bound. Not reachable off the host.
+    ports: ["127.0.0.1:9101:9101"]
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 768m
+
+  ps-protection:
+    build:
+      context: ./sim/protection
+    environment:
+      - PS_ELECTRICAL_URL=http://10.10.5.10:9101
+      - PS_PORT=9102
+      - PS_PROT_HZ=5.0
+      - PS_SNAPSHOT_S=10.0
+      - PS_EVENT_TRANSPORT=file
+      - PS_EVENT_SINK=/var/log/powershield/protection.ndjson
+      # Protection is the only thing in this system permitted to operate a
+      # breaker. Set to 0 only for curve-characterisation runs.
+      - PS_AUTO_TRIP=1
+    volumes:
+      - ps_events:/var/log/powershield          # rw: this is a producer
+    networks:
+      ps_process_bus: { ipv4_address: 10.10.5.11 }
+    ports: ["127.0.0.1:9102:9102"]
+    depends_on:
+      ps-electrical: { condition: service_healthy }
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: ["/tmp"]
+    mem_limit: 128m
+
+  # --------------------------------------------------------------------------
+  # ZONE F — security monitoring and response.
+  # --------------------------------------------------------------------------
+  ps-postgres:
+    image: postgres:17-alpine
+    environment:
+      - POSTGRES_DB=powershield
+      - POSTGRES_USER=powershield
+      - POSTGRES_PASSWORD_FILE=/run/secrets/ps_db_password
+      # scram-sha-256 rather than the image default trust/md5 behaviour.
+      - POSTGRES_INITDB_ARGS=--auth-host=scram-sha-256 --auth-local=scram-sha-256
+    secrets:
+      - ps_db_password
+    volumes:
+      - ps_pgdata:/var/lib/postgresql/data
+    networks:
+      ps_mon_net: { ipv4_address: 10.10.8.11 }
+    # No published port: nothing outside zone F needs to reach the database.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U powershield -d powershield"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+
+  ps-backend:
+    build:
+      context: ./platform/backend
+    environment:
+      - PS_DB_HOST=10.10.8.11
+      - PS_DB_NAME=powershield
+      - PS_DB_USER=powershield
+      - PS_DB_PASSWORD_FILE=/run/secrets/ps_db_password
+      - PS_PROFILE=core
+    secrets:
+      - ps_db_password
+    networks:
+      ps_mon_net: { ipv4_address: 10.10.8.10 }
+    ports: ["127.0.0.1:9000:9000"]
+    depends_on:
+      ps-postgres: { condition: service_healthy }
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: ["/tmp"]
+    mem_limit: 512m
+
+  ps-collector:
+    build:
+      context: ./platform/collector
+    environment:
+      - PS_INGEST_GLOB=/ingest/*.ndjson
+      - PS_BACKEND_URL=http://10.10.8.10:9000/api/v1/events
+      - PS_STATE_PATH=/state/offsets.json
+      - PS_POLL_S=1.0
+    volumes:
+      # READ-ONLY. This is the security boundary, enforced here and not merely
+      # documented: the monitoring zone cannot write to the OT event stream.
+      - ps_events:/ingest:ro
+      - ps_colstate:/state
+    networks:
+      ps_mon_net: { ipv4_address: 10.10.8.12 }
+    depends_on:
+      ps-backend: { condition: service_started }
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+
+  ps-detector:
+    build:
+      context: ./platform/detector
+    environment:
+      - PS_BACKEND_URL=http://10.10.8.10:9000
+      - PS_STATE_PATH=/state/cursor.json
+      - PS_POLL_S=1.0
+      # Generous on purpose: a missed alert costs less than alarming on every
+      # legitimate protection operation. The trade-off is documented in
+      # detector.py and must be reported with any detection-rate figure.
+      - PS_CAUSE_WINDOW_S=15.0
+      - PS_CLEAR_TIMEOUT_S=6.0
+      - PS_AUTO_RESPOND=1
+    volumes:
+      - ps_detstate:/state
+    networks:
+      ps_mon_net: { ipv4_address: 10.10.8.13 }
+    depends_on:
+      ps-backend: { condition: service_healthy }
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+
+# ----------------------------------------------------------------------------
+# Networks. Both `internal: true` where possible: Docker then adds no NAT and
+# no outside route, so the only way between zones would be a multi-homed
+# container — and there is none.
+# ----------------------------------------------------------------------------
+networks:
+  # Zone E. Process bus. Fully internal: the twin has no path off this segment.
+  ps_process_bus:
+    internal: true
+    enable_ipv6: false
+    ipam: { config: [{ subnet: 10.10.5.0/24, gateway: 10.10.5.253 }] }
+
+  # Zone F. Not internal, because Docker cannot publish the backend's loopback
+  # port (127.0.0.1:9000, the admin/demo plane) from an internal-only network.
+  # The "monitoring has no route into OT" property is preserved by TOPOLOGY —
+  # no container is multi-homed and events arrive on a read-only volume — not
+  # by the `internal` flag. Same trade-off, and same justification, as the
+  # existing lab's mon_net.
+  ps_mon_net:
+    enable_ipv6: false
+    ipam: { config: [{ subnet: 10.10.8.0/24, gateway: 10.10.8.253 }] }
+
+volumes:
+  ps_events: {}     # the one-way bridge: rw for zone E, ro for zone F
+  ps_pgdata: {}
+  ps_colstate: {}
+  ps_detstate: {}
+
+secrets:
+  ps_db_password:
+    file: ../secrets/ps_db_password

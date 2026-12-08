@@ -33,3 +33,10 @@ submission/package*.json
 # Office temporary lock files (created while a doc is open)
 ~$*
 submission/~$*
+
+# Python bytecode (PowerShield modules are run in containers)
+__pycache__/
+*.py[cod]
+
+# PowerShield runtime state
+powershield/**/state/
