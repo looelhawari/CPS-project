@@ -112,3 +112,46 @@ read-only.
 - Each IED's "network location" is modelled by **port**, not a distinct IP.
 - This remains an **IEC 61850-based simulation**. It is **not** conformance tested
   and must never be described as IEC 61850 conformant.
+
+---
+
+## GOOSE trip-signalling bus + monitor — Phase 4 increment 2
+
+Each protection IED now also **publishes** a GOOSE dataset `[trip(bool),
+pos(bool), amps(int)]` on the process bus (service `ps-ied`, one publisher per
+IED, APPID `0x1000+i`, multicast `01:0c:cd:01:00:0i`). `stNum` is bumped by the
+application on a trip/position state change; `sqNum` advances on retransmission —
+the IEC 61850-8-1 semantics a replay/spoof detector depends on.
+
+A separate passive **monitor** (`ps-goose-monitor`, `goose_monitor.py`)
+subscribes to all five, reusing the exact identity map from `ied_station.py` so
+publisher and monitor cannot drift. It emits:
+
+| event | meaning | feeds |
+|---|---|---|
+| `goose_subscribed` | first frame from a known publisher | inventory |
+| `goose_state_change` | observed `stNum` increment (trip asserted/cleared) | §13-06 |
+| `goose_replay_suspected` | `stNum` went backwards, or a `(stNum,sqNum)` pair repeated | §13-06 replay/spoof |
+| `goose_confrev_mismatch` | `confRev` != configured | §13-06 config tamper |
+| `goose_liveness_lost` | no frame within 3×TTL (publisher silenced) | §13-09 suppression / DoS |
+| `goose_unknown_publisher` | a frame whose goCbRef is not one we publish | §13-06 injection |
+
+### Verified end to end (2026-12-08, live)
+
+- 5 publishers up; monitor received frames from all 5 (`goose_subscribed`×5), frame
+  counters climbing in lockstep (87→116→…).
+- A real 3-phase fault at `BUS_F2` tripped `IED_F2_PROT`; the monitor observed the
+  `stNum` increment (1→2) as `goose_state_change`.
+- Stopping the publishers produced `goose_liveness_lost`×5 after ~9.7 s (= 3×TTL).
+
+### Capability / honesty notes
+
+- GOOSE needs **`NET_RAW` only** (`cap_drop: ALL` + `cap_add: NET_RAW`); no
+  `NET_ADMIN`, no `--privileged`. Confirmed by the spike and in production here.
+- Frames are 802.1Q-tagged (`vlanId=0`, priority 4); a plain `ether proto 0x88b8`
+  tcpdump filter misses them, and a host does not capture its own outbound
+  multicast — reception is proven by the subscriber decode, not by tcpdump.
+- `goose_replay_suspected` / `goose_confrev_mismatch` / `goose_unknown_publisher`
+  are implemented and will fire, but have not yet been exercised by an attack —
+  that is the §13-06 scenario (a later increment). Not claimed as tested until then.
+- Still an IEC 61850-based simulation; not conformance tested.

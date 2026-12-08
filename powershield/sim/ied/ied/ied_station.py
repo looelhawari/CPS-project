@@ -75,6 +75,27 @@ class IedSpec:
         self.bus = bus                # twin bus this IED measures
         self.role = role
         self.feeder = feeder
+        # GOOSE identity, filled by _assign_goose().
+        self.goose_index = 0
+        self.appid = 0
+        self.gocbref = ""
+        self.dataset_ref = ""
+
+
+# GOOSE addressing. Each IED gets a deterministic APPID and multicast MAC (last
+# octet = index) so the monitor and any analyst can map a frame to an IED. These
+# are the identities a GOOSE anomaly detector keys on (directive §13-06).
+GOOSE_APPID_BASE = 0x1000     # 4096; IED i -> 0x1000 + i
+GOOSE_CONF_REV = 1
+
+
+def _assign_goose(specs: list[IedSpec]) -> list[IedSpec]:
+    for idx, s in enumerate(specs, start=1):
+        s.goose_index = idx
+        s.appid = GOOSE_APPID_BASE + idx
+        s.gocbref = f"{s.ied_name}PROT/LLN0$GO$gcbTrip"
+        s.dataset_ref = f"{s.ied_name}PROT/LLN0$TripDataSet"
+    return specs
 
 
 def default_specs() -> list[IedSpec]:
@@ -85,7 +106,7 @@ def default_specs() -> list[IedSpec]:
     ]
     specs.append(IedSpec("IED_T1_PROT", "PST1", 10205, "CB_T1", "BB_20",
                          "transformer_protection", None))
-    return specs
+    return _assign_goose(specs)
 
 
 def specs_from_env() -> list[IedSpec]:
@@ -98,7 +119,7 @@ def specs_from_env() -> list[IedSpec]:
         out.append(IedSpec(d["asset_id"], d["ied_name"], int(d["port"]),
                            d["breaker"], d["bus"], d.get("role", "ied"),
                            d.get("feeder")))
-    return out
+    return _assign_goose(out)
 
 
 # --------------------------------------------------------------------------
@@ -124,13 +145,24 @@ class BreakerControlHandler(iec.ControlHandlerForPython):
 
 
 class SimulatedIED:
-    def __init__(self, spec: IedSpec, twin_url: str, emitter, zone: str):
+    def __init__(self, spec: IedSpec, twin_url: str, emitter, zone: str,
+                 goose_iface: str | None = None):
         self.spec = spec
         self.twin_url = twin_url.rstrip("/")
         self.emitter = emitter
         self.zone = zone[:8]
         self.ld = f"{spec.ied_name}PROT"
         self._last_closed: bool | None = None
+        # GOOSE publishing state (set up in init_goose when an iface is given).
+        self.goose_iface = goose_iface
+        self.gpub = None
+        self._goose_ds = None
+        self._goose_trip = None
+        self._goose_pos = None
+        self._goose_amp = None
+        self._goose_last_trip: bool | None = None
+        self._goose_last_pos: bool | None = None
+        self._goose_frames = 0
 
         self.model = iec.IedModel_create(spec.ied_name)
         ld = iec.LogicalDevice_create("PROT", self.model)
@@ -188,6 +220,79 @@ class SimulatedIED:
             raise RuntimeError(f"model node not found: {ref}")
         return iec.toDataAttribute(node)
 
+    # -- GOOSE publishing --------------------------------------------------
+    def init_goose(self) -> None:
+        """Create this IED's GOOSE publisher. Needs CAP_NET_RAW on the container.
+
+        Trip-signalling GOOSE: a protection IED multicasts its trip/position so a
+        bay controller (here, the monitor) hears it in milliseconds. stNum is
+        bumped by the application on a state change, sqNum on each
+        retransmission — getting that right is exactly what a GOOSE replay/spoof
+        detector checks, so the sim must be correct about it.
+        """
+        if not self.goose_iface:
+            return
+        params = iec.CommParameters()
+        params.appId = self.spec.appid
+        params.vlanId = 0
+        params.vlanPriority = 4
+        last = self.spec.goose_index & 0xFF
+        iec.CommParameters_setDstAddress(params, 0x01, 0x0C, 0xCD, 0x01, 0x00, last)
+        pub = iec.GoosePublisher_create(params, self.goose_iface)
+        if pub is None:
+            log(f"[{self.spec.asset_id}] WARNING: GoosePublisher_create failed "
+                f"(missing CAP_NET_RAW or iface {self.goose_iface}?) — GOOSE off")
+            return
+        iec.GoosePublisher_setGoCbRef(pub, self.spec.gocbref)
+        iec.GoosePublisher_setConfRev(pub, GOOSE_CONF_REV)
+        iec.GoosePublisher_setDataSetRef(pub, self.spec.dataset_ref)
+        iec.GoosePublisher_setTimeAllowedToLive(pub, 3000)  # 3 s TTL
+        self._goose_trip = iec.MmsValue_newBoolean(False)
+        self._goose_pos = iec.MmsValue_newBoolean(True)
+        # Current carried as integer amps, using only MmsValue constructors the
+        # spike proved (boolean + int32), to avoid a float-binding surprise.
+        self._goose_amp = iec.MmsValue_newIntegerFromInt32(0)
+        ds = iec.LinkedList_create()
+        iec.LinkedList_add(ds, self._goose_trip)
+        iec.LinkedList_add(ds, self._goose_pos)
+        iec.LinkedList_add(ds, self._goose_amp)
+        self._goose_ds = ds
+        self.gpub = pub
+        log(f"[{self.spec.asset_id}] GOOSE publisher up: appId={self.spec.appid} "
+            f"gocbRef={self.spec.gocbref} dst=01:0c:cd:01:00:{last:02x}")
+        self.emitter.emit(make_event(
+            "goose_publisher_online", self.spec.asset_id,
+            {"appid": self.spec.appid, "gocbref": self.spec.gocbref,
+             "dataset": self.spec.dataset_ref, "conf_rev": GOOSE_CONF_REV,
+             "ttl_ms": 3000, "iface": self.goose_iface},
+            source_id=self.spec.asset_id, category="protocol",
+            severity=SEV_NOTICE, zone=self.zone,
+            target={"asset_id": self.spec.breaker, "logical_device": self.ld}))
+
+    def publish_goose(self, trip: bool, pos: bool, i_ka: float | None) -> None:
+        if self.gpub is None:
+            return
+        changed = (trip != self._goose_last_trip) or (pos != self._goose_last_pos)
+        iec.MmsValue_setBoolean(self._goose_trip, trip)
+        iec.MmsValue_setBoolean(self._goose_pos, pos)
+        iec.MmsValue_setInt32(self._goose_amp, int(round((i_ka or 0.0) * 1000)))
+        if changed and self._goose_last_trip is not None:
+            # State change: bump stNum (sqNum resets to 0 inside libIEC61850).
+            iec.GoosePublisher_increaseStNum(self.gpub)
+            self.emitter.emit(make_event(
+                "goose_state_change", self.spec.asset_id,
+                {"trip": trip, "pos_closed": pos, "appid": self.spec.appid,
+                 "gocbref": self.spec.gocbref},
+                source_id=self.spec.asset_id, category="protocol",
+                severity=SEV_NOTICE, zone=self.zone,
+                process_context={"breaker": self.spec.breaker, "trip": trip},
+                target={"asset_id": self.spec.breaker, "logical_device": self.ld,
+                        "logical_node": "PTOC1", "data_object": "Op"}))
+        iec.GoosePublisher_publish(self.gpub, self._goose_ds)
+        self._goose_frames += 1
+        self._goose_last_trip = trip
+        self._goose_last_pos = pos
+
     # -- lifecycle ---------------------------------------------------------
     def start(self) -> None:
         iec.IedServer_start(self.server, self.spec.port)
@@ -207,6 +312,8 @@ class SimulatedIED:
 
     def stop(self) -> None:
         try:
+            if self.gpub is not None:
+                iec.GoosePublisher_destroy(self.gpub)
             iec.IedServer_stop(self.server)
             iec.IedServer_destroy(self.server)
             iec.IedModel_destroy(self.model)
@@ -299,6 +406,10 @@ class Station:
         self.twin_url = os.environ.get("PS_ELECTRICAL_URL", "http://10.10.5.10:9101").rstrip("/")
         self.prot_url = os.environ.get("PS_PROTECTION_URL", "http://10.10.5.11:9102").rstrip("/")
         self.zone = os.environ.get("PS_ZONE", "D-substation-automation")
+        # GOOSE publishing is opt-in (needs CAP_NET_RAW). When off, the MMS leg
+        # still runs exactly as before.
+        self.goose_iface = (os.environ.get("PS_GOOSE_IFACE", "").strip() or None
+                            if os.environ.get("PS_IED_GOOSE", "0") == "1" else None)
         self.poll_s = float(os.environ.get("PS_IED_POLL_S", "1.0"))
         self.heartbeat_s = float(os.environ.get("PS_IED_HEARTBEAT_S", "15.0"))
         self.emitter = emitter_from_env()
@@ -317,8 +428,10 @@ class Station:
 
     def start_all(self) -> None:
         for spec in self.specs:
-            ied = SimulatedIED(spec, self.twin_url, self.emitter, self.zone)
+            ied = SimulatedIED(spec, self.twin_url, self.emitter, self.zone,
+                               goose_iface=self.goose_iface)
             ied.start()
+            ied.init_goose()
             self.ieds[spec.asset_id] = ied
 
     def poll_once(self) -> None:
@@ -345,11 +458,16 @@ class Station:
             closed = br.get("closed")
             i_ka = br.get("i_ka")
             v_pu = bus.get("vm_pu")
-            self.ieds[spec.asset_id].reflect(
-                bool(closed) if closed is not None else None,
-                float(i_ka) if isinstance(i_ka, (int, float)) else None,
-                float(v_pu) if isinstance(v_pu, (int, float)) else None,
-                spec.asset_id in picked, spec.asset_id in tripped)
+            closed_b = bool(closed) if closed is not None else None
+            i_ka_f = float(i_ka) if isinstance(i_ka, (int, float)) else None
+            v_pu_f = float(v_pu) if isinstance(v_pu, (int, float)) else None
+            is_tripped = spec.asset_id in tripped
+            ied = self.ieds[spec.asset_id]
+            ied.reflect(closed_b, i_ka_f, v_pu_f, spec.asset_id in picked, is_tripped)
+            # Publish this IED's trip-signalling GOOSE every cycle (retransmit);
+            # stNum bumps only when trip/position actually changes.
+            ied.publish_goose(is_tripped, bool(closed) if closed is not None else True,
+                              i_ka_f)
 
     def heartbeat(self) -> None:
         """Emit a per-IED heartbeat. A gap in these is what §13-09 keys on."""

@@ -139,6 +139,9 @@ services:
       - PS_IED_POLL_S=1.0
       - PS_IED_HEARTBEAT_S=15.0
       - PS_IED_HEALTH_PORT=9110
+      # GOOSE publishing (trip-signalling bus). Needs CAP_NET_RAW, below.
+      - PS_IED_GOOSE=1
+      - PS_GOOSE_IFACE=eth0
     volumes:
       - ps_events:/var/log/powershield          # rw: this is a producer
     networks:
@@ -154,10 +157,45 @@ services:
       timeout: 5s
       retries: 12
       start_period: 25s
+    # MMS needs no capabilities; GOOSE (L2 multicast via a raw AF_PACKET socket)
+    # needs NET_RAW and ONLY NET_RAW — the spike proved NET_ADMIN and --privileged
+    # are not required. This is the documented cost of publishing GOOSE.
     cap_drop: ["ALL"]
+    cap_add: ["NET_RAW"]
     restart: unless-stopped
     security_opt: ["no-new-privileges:true"]
     mem_limit: 256m
+
+  # --------------------------------------------------------------------------
+  # ZONE D — passive GOOSE monitor (a bay-controller / station-bus SIEM sensor).
+  # Subscribes to every protection IED's trip-signalling GOOSE, tracks
+  # stNum/sqNum/confRev/liveness, and emits protocol-observability events. It
+  # LISTENS ONLY — it publishes no frame and makes no control decision. NET_RAW
+  # for the raw receive socket; nothing else. Feeds §13-06 (GOOSE anomaly) and
+  # §13-09 (missing-event / suppression) detection.
+  # --------------------------------------------------------------------------
+  ps-goose-monitor:
+    build:
+      context: ./sim/ied
+    command: ["python3", "/app/ied/goose_monitor.py"]
+    environment:
+      - PS_EVENT_SINK=/var/log/powershield/goose.ndjson
+      - PS_ZONE=D
+      - PS_GOOSE_IFACE=eth0
+      - PS_GOOSE_TTL_MS=3000
+      - PS_GOOSE_LIVENESS_FACTOR=3
+    volumes:
+      - ps_events:/var/log/powershield          # rw: this is a producer
+    networks:
+      ps_process_bus: { ipv4_address: 10.10.5.21 }
+    depends_on:
+      ps-eventdir: { condition: service_completed_successfully }
+      ps-ied: { condition: service_healthy }
+    cap_drop: ["ALL"]
+    cap_add: ["NET_RAW"]
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 192m
 
   # --------------------------------------------------------------------------
   # ZONE F — security monitoring and response.
