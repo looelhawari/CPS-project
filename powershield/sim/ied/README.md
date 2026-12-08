@@ -60,3 +60,55 @@ docker-compose -f docker-compose.spike-goose-bridge.yml up --abort-on-container-
 * **GOOSE / SV** — `cap_drop: ALL` plus **`NET_RAW`** only. `NET_ADMIN` is
   *not* required (it would only be needed to reconfigure the interface), and
   `--privileged` is never used.
+
+---
+
+## Production station service (`ied/ied_station.py`) — Phase 4 integration
+
+The spike above proved the leg works. `ied_station.py` is the integrated service
+the running platform uses (compose service `ps-ied`). It hosts **one MMS server
+per protection IED** of the simulated substation, each on its own TCP port, with
+the data model **driven by live twin state**:
+
+| IED (asset_id) | MMS IED / LD | Port | Breaker | Bus | Role |
+|---|---|---|---|---|---|
+| IED_F1_PROT | PSF1 / PSF1PROT | 10201 | CB_F1 | BB_20 | feeder_protection |
+| IED_F2_PROT | PSF2 / PSF2PROT | 10202 | CB_F2 | BB_20 | feeder_protection |
+| IED_F3_PROT | PSF3 / PSF3PROT | 10203 | CB_F3 | BB_20 | feeder_protection |
+| IED_F4_PROT | PSF4 / PSF4PROT | 10204 | CB_F4 | BB_20 | feeder_protection |
+| IED_T1_PROT | PST1 / PST1PROT | 10205 | CB_T1 | BB_20 | transformer_protection |
+
+A gateway thread polls the twin `/state` and the protection `/state` every
+`PS_IED_POLL_S` and updates each IED's model. An MMS **Operate** on `CSWI1.Pos`
+is **forwarded** to the twin's `/breaker` (source `mms-control`); the twin remains
+the single authority and the IED reflects its state back. The IED emits
+`protocol`-category events (`ied_online`, `mms_control_operate`, `ied_heartbeat`,
+`ied_twin_lost`) to the shared evidence volume, which the zone-F collector reads
+read-only.
+
+### Exactly what is implemented and tested (directive §4.2)
+
+**Implemented & verified end to end** (2026-12-08, against the live twin):
+
+- MMS association, GetServerDirectory, GetLogicalDeviceDirectory.
+- Read `MMXU1.TotW/A/PhV.mag.f` (FC=MX) — values track the twin's real feeder
+  current and bus voltage (e.g. 0.0927 kA → TotW 3.21 MW).
+- Read `CSWI1.Pos.stVal` (FC=ST) — matches the twin's real breaker position.
+- **Operate `CSWI1.Pos`** (direct-with-normal-security) → forwarded to the twin;
+  verified the twin's breaker actually changed.
+- `PTOC1.Str`/`PTOC1.Op` pickup/trip flags driven from the protection module.
+- Events reach the backend with correct IEC 61850 addressing in `target`
+  (`logical_device`/`logical_node`/`data_object`).
+- An unauthorised MMS Operate (no fault, no trip) is caught by the process-aware
+  detector as **PS-PROC-001** — the §13-05 detection path, demonstrated.
+
+**Deliberate simplifications (NOT standards-complete, not conformance tested):**
+
+- Measurements are modelled as **simple `MV` (`.mag.f`)**, not the standard WYE of
+  complex `CMV` phases. Magnitudes only, no per-phase angle.
+- Control model is **direct-with-normal-security** only (no SBO, no enhanced
+  security, no `Oper`/`Cancel` time/test semantics beyond the test flag).
+- No datasets, reports (BRCB/URCB) or GOOSE yet — GOOSE is the next increment.
+- Each IED's "network location" is modelled by **port**, not a distinct IP.
+- This remains an **IEC 61850-based simulation**. It is **not** conformance tested
+  and must never be described as IEC 61850 conformant.

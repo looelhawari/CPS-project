@@ -111,6 +111,55 @@ services:
     mem_limit: 128m
 
   # --------------------------------------------------------------------------
+  # ZONE D — substation automation. IEC 61850-based IED layer.
+  #
+  # One MMS server per protection IED, each on its own TCP port (102xx), with a
+  # data model DRIVEN BY LIVE TWIN STATE. It polls the twin and the protection
+  # module and reflects breaker position, measurements and pickup/trip flags. An
+  # MMS Operate on CSWI1.Pos is FORWARDED to the twin's /breaker (source
+  # "mms-control"); the IED never decides anything about the process itself
+  # (constraints 4, 5, 6). It is a producer: it appends communication events to
+  # the shared ps_events volume, which zone F reads read-only.
+  #
+  # MMS ports are NOT published to the host (constraint 7). They live only on
+  # ps_process_bus (internal: true). cap_drop ALL — the spike proved the MMS leg
+  # needs no Linux capabilities (GOOSE, a later increment, will add NET_RAW).
+  #
+  # This is an IEC 61850-BASED SIMULATION, not conformance tested.
+  # --------------------------------------------------------------------------
+  ps-ied:
+    build:
+      context: ./sim/ied
+    command: ["python3", "/app/ied/ied_station.py"]
+    environment:
+      - PS_ELECTRICAL_URL=http://10.10.5.10:9101
+      - PS_PROTECTION_URL=http://10.10.5.11:9102
+      - PS_EVENT_SINK=/var/log/powershield/ied.ndjson
+      - PS_ZONE=D
+      - PS_IED_POLL_S=1.0
+      - PS_IED_HEARTBEAT_S=15.0
+      - PS_IED_HEALTH_PORT=9110
+    volumes:
+      - ps_events:/var/log/powershield          # rw: this is a producer
+    networks:
+      ps_process_bus: { ipv4_address: 10.10.5.20 }
+    depends_on:
+      ps-eventdir: { condition: service_completed_successfully }
+      ps-electrical: { condition: service_healthy }
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - "python3 -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:9110/healthz',timeout=3).status==200 else 1)\""
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 25s
+    cap_drop: ["ALL"]
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+
+  # --------------------------------------------------------------------------
   # ZONE F — security monitoring and response.
   # --------------------------------------------------------------------------
   ps-postgres:
