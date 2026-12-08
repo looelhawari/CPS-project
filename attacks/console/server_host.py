@@ -27,13 +27,42 @@ def find_bash():
     return "bash"
 BASH = find_bash()
 
-# Every scenario runs from the repo root with COMPOSE='docker compose' (no -f), so
-# compose auto-discovers compose.yaml and the scenarios' own `-f ca/compose.ca.yaml`
+def find_compose():
+    """Pick the Compose front end that actually works on this machine.
+
+    `docker compose` (the CLI plugin) is not always available even when the
+    engine is healthy and the plugin binary is installed — plugin discovery can
+    fail after a Docker Desktop upgrade or a partial start, and then every
+    scenario in this console fails with 'docker: unknown command'. The
+    standalone `docker-compose` binary ships alongside it and works. The lab's
+    own scripts (integration/run_all.sh, attacks/scenarios/_lib.sh) already
+    probe for this; the console used to hardcode the plugin and so was the one
+    entry point that broke. Probed once at import, not per request.
+    """
+    for candidate in ("docker compose", "docker-compose"):
+        try:
+            rc = subprocess.call(
+                candidate.split() + ["version"],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+        except OSError:
+            continue
+        if rc == 0:
+            return candidate
+    # Nothing worked. Return the plugin form so the error the user sees is the
+    # real one from Docker rather than a silent failure here.
+    return "docker compose"
+COMPOSE = find_compose()
+
+# Every scenario runs from the repo root with COMPOSE set but no -f, so compose
+# auto-discovers compose.yaml and the scenarios' own `-f ca/compose.ca.yaml`
 # overrides work — identical to the host-side grader path.
 def bashify(inner):
+    # COMPOSE is *exported* so the scenario scripts inherit it; _lib.sh honours
+    # ${COMPOSE:-...} and would otherwise re-probe in every child shell.
     return [BASH, "-lc",
-            "cd '%s' && export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' && "
-            "COMPOSE='docker compose' && %s" % (BREPO, inner)]
+            "cd '%s' && export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' "
+            "COMPOSE='%s' && %s" % (BREPO, COMPOSE, inner)]
 
 META = [
  {"id":"01","title":"Direct corp \u2192 OT bypass",
@@ -229,7 +258,7 @@ class H(http.server.BaseHTTPRequestHandler):
             if not LOCK.acquire(blocking=False):
                 self._w("another attack is running \u2014 wait for it to finish.\n"); return
             try:
-                self._w("$ COMPOSE='docker compose' bash attacks/scenarios/%s/attack.sh\n\n" % n)
+                self._w("$ COMPOSE='%s' bash attacks/scenarios/%s/attack.sh\n\n" % (COMPOSE, n))
                 rc = stream(self._w, bashify("bash attacks/scenarios/%s/attack.sh" % n))
                 self._w("\n__RESULT__ %s\n" % ("BLOCKED" if rc != 0 else "SUCCEEDED"))
             finally:
@@ -242,11 +271,11 @@ class H(http.server.BaseHTTPRequestHandler):
             try:
                 self._w("[reset] clearing fail2ban bans\u2026\n")
                 stream(self._w, bashify(
-                    "docker compose exec -T jumphost sh -c 'fail2ban-client unban --all 2>/dev/null; true'"))
+                    "$COMPOSE exec -T jumphost sh -c 'fail2ban-client unban --all 2>/dev/null; true'"))
                 self._w("[reset] re-issuing fresh 720-min certificates\u2026\n")
                 stream(self._w, bashify(
                     "for u in operator1 engineer1 admin1 vendor1; do "
-                    "docker compose -f ca/compose.ca.yaml run --rm ca "
+                    "$COMPOSE -f ca/compose.ca.yaml run --rm ca "
                     "/usr/local/bin/enroll_key.sh \"$u\" 720 >/dev/null 2>&1 && echo \"  issued $u\"; done"))
                 self._w("[reset] done.\n")
             finally:
