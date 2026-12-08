@@ -59,6 +59,18 @@ for n in 01 02 03 04 05 06 07 08 09 10 11; do
   START=$(date +%s)
   echo "=============================================================="
   echo "[*] scenario $n"
+  # Unban the attacker before each scenario. fail2ban's bantime (900s) is far
+  # longer than the inter-scenario gap (~150s detection poll), so a ban tripped by
+  # S2's hydra — or by the expired-cert failures in S6/S7 — would otherwise linger
+  # and make every later SSH scenario (S3/S4/S6/S7/S11) report "prevented" because
+  # the TCP connect was refused by the ban, NOT because its own control held. That
+  # is an EI-001-class false prevention across the whole back half of the suite.
+  # Clearing the ban here makes each result attributable to the scenario's control.
+  # S2 itself is expected to leave a ban; that is the point of S2 and is fine, we
+  # simply do not let it leak into S3+. (No-op if fail2ban is absent.)
+  $COMPOSE exec -T jumphost sh -c \
+    'command -v fail2ban-client >/dev/null 2>&1 && fail2ban-client set sshd unbanip 10.10.1.66 >/dev/null 2>&1; true' \
+    >/dev/null 2>&1 || true
   # Stamp the attack start into the SIEM (for MTTD / audit trail).
   curl -s -XPOST "$ES/otgw-manual/_doc" -H 'content-type: application/json' \
     -d "{\"event_type\":\"attack_marker\",\"scenario\":\"$n\",\"@timestamp\":\"$(date -u +%FT%TZ)\"}" >/dev/null 2>&1

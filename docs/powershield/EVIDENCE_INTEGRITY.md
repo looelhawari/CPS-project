@@ -102,7 +102,8 @@ Three things had to line up, and all three are general lessons:
 ### Applied to the rest of the project
 
 * Every scenario whose pass condition is an absence should assert its preconditions.
-  **Not yet audited across all 11** — recorded as an open item, not claimed as done.
+  **Now audited across all 11 — see EI-006.** EI-001 was not unique: S6 was broken
+  the same way, and six more had weaker versions of the gap.
 * The same rule is already built into the new PowerShield code: the detection engine's
   `PS-PROC-003` reports a failure-to-clear rather than treating silence as success, and
   the SOAR records an unimplemented executor as **failed** rather than executed.
@@ -271,6 +272,102 @@ clean `git status` means what it appears to mean.
 
 ---
 
+## EI-006 — Precondition audit of all 11 attack scenarios
+
+**Found:** 2026-12-08, as the follow-up EI-001 recorded as an open item.
+**Severity:** high — it concerns the headline "11/11 prevented" scorecard.
+**Status:** all 11 audited; 8 strengthened and each re-verified in isolation.
+
+EI-001 established the failure mode: a scenario whose pass condition is *the attack
+did not succeed* is also satisfied when the attack was **never mounted**. This audit
+applied that test to every scenario. EI-001 was not unique.
+
+### The one that was already broken, like S7
+
+**S6 (expired cert reuse)** depended on `/ca-keys/operator1exp{,-cert.pub}`, which a
+comment claimed the CA bench "pre-issues". It did not — the files never existed:
+
+```
+$ ssh-keygen -L -f /ca-keys/operator1exp-cert.pub
+operator1exp-cert.pub MISSING
+```
+
+So the login failed for having **no key at all**, and the scenario reported "expired
+certificate rejected". Identical to EI-001 on S7, and confirmed live. Fixed exactly
+as S7 was: mint the expired cert inline (`-V 20200101000000:20200101010000`), assert
+it exists or `exit 2`, and print it as evidence. After the fix the block is earned —
+a correctly-formed cert from the right CA, principal `operator1`, window closed in
+2020, rejected at publickey.
+
+### Six more with weaker versions of the gap
+
+| Scenario | Pass was | Added positive anchor |
+|---|---|---|
+| **S3** TOTP replay | replay rejected | assert the **first** use returned 200 — a rejected replay proves reuse-prevention only if the first use worked |
+| **S4** SOCKS pivot | `-D` refused | inspect the session's own log for an auth failure; the block counts only if the SSH session authenticated and solely the channel was refused (`administratively prohibited`) |
+| **S11** JIT reaper | no session after expiry | assert a session **existed** before expiry (`up_before>0`); otherwise the reaper tore down nothing |
+| **S1** corp→OT | OT unreachable from corp | prove the same endpoints are **UP from the jump host** (the allowed path), so filtering is distinguished from a dead host |
+| **S8** Modbus from jump host | 502 blocked | prove the **allowed** port 8080 is UP from the jump host, so fw2 is shown filtering *selectively* |
+| **S2** SSH brute force | no valid password | require hydra to have **reached sshd** — `does not support password authentication (method reply 4)` is the control enforced, not a network block |
+| **S10** Guacamole brute force | no token | require the login endpoint **probe** to return a real status (403), not `000` |
+
+Each now fails loudly (`exit 2`, "SETUP FAILED") when its own precondition is unmet,
+instead of banking an unearned prevention. **S5, S7 and S9 needed no change**: S5
+reads the live `sshd -T` policy as a positive anchor, S7 was fixed under EI-001, and
+S9's pass is already positive (the marker must survive in the SIEM).
+
+### Verified, each in isolation
+
+All 11 were re-run one at a time (isolation matters — see EI-007) with the ban
+cleared and fresh TOTP windows. Every one now prevents **for the right reason**:
+S1 `UP UP` from the jump host while corp is filtered; S2 `method reply 4`; S3
+first-use 200 / replay 000; S4 `channel open failed: administratively prohibited`;
+S6 and S7 expired cert rejected at publickey; S8 `502 BLOCKED` while `8080 UP`; S10
+probe 403 then 0 found; S11 `up_before=1 up_after=0`.
+
+### A mistake I made during this audit, kept as its own lesson
+
+My first S4 anchor used `pgrep -u operator1 sshd` on the jump host to prove auth
+succeeded. It matched a **stale session from S3** (both use `operator1`) and passed
+on the wrong login. And my first S2 anchor demanded hydra print "target completed",
+which it never does when the server refuses the password method outright — so it
+mislabelled the *control working* as a setup failure. Both are the same error in
+miniature: **an anchor that is not tightly bound to the specific fact it claims to
+prove is itself a false signal.** The fixes bind to the right fact — S4 inspects the
+session's own log, S2 treats "does not support password authentication" as the proof.
+
+---
+
+## EI-007 — fail2ban could silently contaminate the back half of the suite
+
+**Found:** 2026-12-08, during the EI-006 re-runs, when manual back-to-back runs
+produced a `Connection refused` that I almost banked as a prevention.
+**Severity:** medium — latent; it depended on timing and had not been shown to fire
+in a real run, but the whole back half of the scorecard was resting on luck.
+**Status:** removed at the source in the harness.
+
+fail2ban on the jump host has **bantime 900 s** (findtime 60 s, maxretry 5). The
+`run_all.sh` inter-scenario gap is the detection poll — **at most ~150 s**. Once the
+attacker IP is banned, the ban outlives the gap by a factor of six, so every later
+scenario that connects from the attacker (**S3, S4, S6, S7, S11**) would get its TCP
+connection refused by the ban and report "prevented" — because of the ban, not its
+own control. That is EI-001 replicated across five rows at once.
+
+It had not been proven to fire in a clean run (the legitimate scenarios mostly
+authenticate with valid certs, which does not count toward the ban, and S2's failures
+land at the very end of its own run). But "mostly" and "had not been shown to" are
+not evidence of correctness — the suite's integrity was resting on the ban window
+and the poll gap never crossing, which nothing enforced.
+
+**Fix:** `run_all.sh` now clears the attacker's ban (`fail2ban-client set sshd
+unbanip 10.10.1.66`) before every scenario. S2 is still expected to *leave* a ban —
+that is S2 working — but it no longer leaks into S3+. Each prevention is now
+attributable to the scenario's own control. The EI-006 anchors are the backstop: even
+if a ban slipped through, S3/S4 would now report SETUP FAILED rather than a false
+block, because a refused connection is no longer mistaken for an enforced control.
+
+---
+
 ## EI-003 — Known soft spots, not yet resolved
 
 Listed so they are not mistaken for solved problems.
@@ -280,7 +377,7 @@ Listed so they are not mistaken for solved problems.
 | 1 | **Scenario 05 detects on a decoy.** The detection fires on a socket the attack script itself creates, so what is measured is partly the harness, not the control. | Inflates the detection result for that row. Needs re-instrumentation against a real artefact. |
 | 2 | **All ElastAlert rules are `alert: [debug]`.** "Detected" means a rule matched and wrote to the writeback index — no response, no notification. | "11/11 detected" must be read as "11/11 matched a rule", which is a weaker statement than it sounds. |
 | 3 | **auditd falls back to inotify under WSL2.** | Host-level detections rest on a weaker mechanism than the rule names imply. |
-| 4 | **The other 10 scenarios' preconditions are unaudited** after EI-001. | EI-001 may not be unique. Until audited, the scorecard carries unquantified risk. |
+| 4 | ~~The other 10 scenarios' preconditions are unaudited.~~ **Resolved — see EI-006 and EI-007.** All 11 audited; S6 was broken like S7, six more hardened, fail2ban contamination removed at the source. | Re-run via `run_all.sh` against a clean lab is still the next confirmation of the *scored* result; the per-scenario isolation runs are done. |
 | 5 | **Detection latency measured while ELK is settling is invalid.** ES alone drew 418 % CPU at startup; see [`RESOURCE_BUDGET.md`](RESOURCE_BUDGET.md) §4.1. | Any MTTD taken under CPU starvation measures the laptop. Such numbers must be discarded, not reported. |
 | 6 | **No gateway container has a `mem_limit`.** | Not an evidence problem directly, but a leak can kill the VM mid-run and produce a spurious "attack succeeded". |
 | 7 | **No dedicated breaker-failure (ANSI 50BF) protection.** Surfaced by EI-004 case D: with a failed mechanism, graded upstream backup was far too slow to clear a 0.916 kA fault. | The twin can now create the condition and the detector reports it, but the *electrical* response to it is absent. Do not describe the protection scheme as complete. |
